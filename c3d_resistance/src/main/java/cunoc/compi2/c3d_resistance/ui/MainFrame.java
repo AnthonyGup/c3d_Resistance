@@ -1,0 +1,609 @@
+package cunoc.compi2.c3d_resistance.ui;
+
+import cunoc.compi2.c3d_resistance.ui.dialogs.AboutDialog;
+import cunoc.compi2.c3d_resistance.ui.dialogs.NewFileDialog;
+import cunoc.compi2.c3d_resistance.ui.dialogs.PreferencesDialog;
+import cunoc.compi2.c3d_resistance.ui.highlight.LanguageTokenMakerFactory;
+import cunoc.compi2.c3d_resistance.ui.panels.EditorPanel;
+import cunoc.compi2.c3d_resistance.ui.panels.EditorTabsPanel;
+import cunoc.compi2.c3d_resistance.ui.panels.OutputPanel;
+import cunoc.compi2.c3d_resistance.ui.panels.ProjectExplorerPanel;
+import cunoc.compi2.c3d_resistance.ui.panels.StatusBar;
+import cunoc.compi2.c3d_resistance.ui.theme.ThemeManager;
+import cunoc.compi2.c3d_resistance.ui.util.Icons;
+import cunoc.compi2.c3d_resistance.ui.workspace.WorkspaceManager;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.function.Consumer;
+import javax.swing.BorderFactory;
+import javax.swing.Box;
+import javax.swing.JButton;
+import javax.swing.JFrame;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JSplitPane;
+import javax.swing.JToolBar;
+import javax.swing.KeyStroke;
+import javax.swing.UIManager;
+import javax.swing.border.MatteBorder;
+import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+
+public final class MainFrame extends JFrame {
+
+    private final ThemeManager themeManager;
+    private final ProjectExplorerPanel explorer;
+    private final EditorTabsPanel editorTabs;
+    private final OutputPanel outputPanel;
+    private final StatusBar statusBar;
+    private Font editorFont = EditorPanel.defaultEditorFont();
+    private JButton themeButton;
+    private Path workspaceRoot;
+
+    public MainFrame() {
+        super("c3d_Resistance - Compilador de Y?, Zetariano y Pig Latin");
+        LanguageTokenMakerFactory.install();
+        themeManager = new ThemeManager(false);
+        setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
+        setMinimumSize(new Dimension(1100, 700));
+        setSize(1380, 840);
+        setLocationRelativeTo(null);
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                if (editorTabs.canCloseAll()) {
+                    dispose();
+                }
+            }
+        });
+
+        statusBar = new StatusBar();
+        explorer = new ProjectExplorerPanel();
+        editorTabs = new EditorTabsPanel(false, statusBar::setCaret,
+                this::openFolderAction, this::newFileAction, this::showAbout);
+        outputPanel = new OutputPanel(false, this::navigateTo);
+
+        buildUi();
+        wireExplorer();
+        wireEditorTabs();
+        loadDemoData();
+        statusBar.setTheme("Claro");
+        statusBar.setMessage("Listo. Abre una carpeta para comenzar.");
+    }
+
+    private void buildUi() {
+        JPanel content = new JPanel(new BorderLayout());
+        content.add(createToolbar(), BorderLayout.NORTH);
+
+        JSplitPane mainSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, explorer, editorTabs);
+        mainSplit.setDividerLocation(290);
+        mainSplit.setResizeWeight(0.0);
+        mainSplit.setContinuousLayout(true);
+        mainSplit.setBorder(null);
+
+        JSplitPane verticalSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, mainSplit, outputPanel);
+        verticalSplit.setDividerLocation(0.68);
+        verticalSplit.setResizeWeight(0.72);
+        verticalSplit.setContinuousLayout(true);
+        verticalSplit.setBorder(null);
+
+        content.add(verticalSplit, BorderLayout.CENTER);
+        content.add(statusBar, BorderLayout.SOUTH);
+        setContentPane(content);
+        setJMenuBar(createMenuBar());
+    }
+
+    private JToolBar createToolbar() {
+        JToolBar bar = new JToolBar();
+        bar.setFloatable(false);
+        bar.setBorder(BorderFactory.createCompoundBorder(
+                new MatteBorder(0, 0, 1, 0, borderColor()),
+                BorderFactory.createEmptyBorder(6, 10, 6, 10)));
+
+        bar.add(toolButton("Nuevo", Icons.newFile(), this::newFileAction));
+        JButton open = toolButton("Abrir", Icons.folder(), this::openFolderAction);
+        open.setToolTipText("Abrir carpeta");
+        bar.add(open);
+        bar.add(toolButton("Guardar", Icons.save(), this::saveAction));
+        bar.add(toolButton("Compilar", Icons.compile(), this::compileAction));
+        bar.addSeparator(new Dimension(10, 0));
+        bar.add(Box.createHorizontalGlue());
+
+        themeButton = toolButton("Tema oscuro", Icons.moon(), this::toggleTheme);
+        bar.add(themeButton);
+        bar.add(toolButton("Preferencias", Icons.gear(), this::showPreferences));
+        bar.add(toolButton("Acerca de", Icons.info(), this::showAbout));
+        return bar;
+    }
+
+    private JMenuBar createMenuBar() {
+        JMenuBar bar = new JMenuBar();
+
+        JMenu file = new JMenu("Archivo");
+        file.add(menuItem("Nuevo archivo", KeyEvent.VK_N, InputEvent.CTRL_DOWN_MASK, this::newFileAction));
+        file.add(menuItem("Nueva carpeta", KeyEvent.VK_N,
+                InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, this::newFolderAction));
+        file.addSeparator();
+        file.add(menuItem("Abrir archivo", KeyEvent.VK_O, InputEvent.CTRL_DOWN_MASK, this::openFileAction));
+        file.add(menuItem("Abrir carpeta", KeyEvent.VK_O,
+                InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, this::openFolderAction));
+        file.addSeparator();
+        file.add(menuItem("Guardar", KeyEvent.VK_S, InputEvent.CTRL_DOWN_MASK, this::saveAction));
+        file.add(menuItem("Guardar como", KeyEvent.VK_S,
+                InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, this::saveAsAction));
+        file.addSeparator();
+        file.add(menuItem("Cerrar pestaña", KeyEvent.VK_W, InputEvent.CTRL_DOWN_MASK, this::closeTabAction));
+        file.addSeparator();
+        file.add(menuItem("Salir", KeyEvent.VK_Q, InputEvent.CTRL_DOWN_MASK, this::exitAction));
+        bar.add(file);
+
+        JMenu edit = new JMenu("Editar");
+        edit.add(menuItem("Deshacer", KeyEvent.VK_Z, InputEvent.CTRL_DOWN_MASK, this::undoAction));
+        edit.add(menuItem("Rehacer", KeyEvent.VK_Y, InputEvent.CTRL_DOWN_MASK, this::redoAction));
+        edit.addSeparator();
+        edit.add(menuItem("Cortar", KeyEvent.VK_X, InputEvent.CTRL_DOWN_MASK,
+                () -> editorCommand(RSyntaxTextArea::cut)));
+        edit.add(menuItem("Copiar", KeyEvent.VK_C, InputEvent.CTRL_DOWN_MASK,
+                () -> editorCommand(RSyntaxTextArea::copy)));
+        edit.add(menuItem("Pegar", KeyEvent.VK_V, InputEvent.CTRL_DOWN_MASK,
+                () -> editorCommand(RSyntaxTextArea::paste)));
+        edit.add(menuItem("Seleccionar todo", KeyEvent.VK_A, InputEvent.CTRL_DOWN_MASK,
+                () -> editorCommand(RSyntaxTextArea::selectAll)));
+        edit.addSeparator();
+        edit.add(menuItem("Buscar", KeyEvent.VK_F, InputEvent.CTRL_DOWN_MASK, this::findAction));
+        bar.add(edit);
+
+        JMenu view = new JMenu("Ver");
+        view.add(menuItem("Problemas", KeyEvent.VK_1, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(0)));
+        view.add(menuItem("Consola", KeyEvent.VK_2, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(1)));
+        view.add(menuItem("Símbolos", KeyEvent.VK_3, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(2)));
+        view.add(menuItem("Cuádruplas", KeyEvent.VK_4, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(3)));
+        view.add(menuItem("Código C", KeyEvent.VK_5, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(4)));
+        view.add(menuItem("RISC-V", KeyEvent.VK_6, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(5)));
+        view.addSeparator();
+        view.add(menuItem("Cambiar tema", KeyEvent.VK_T, InputEvent.CTRL_DOWN_MASK, this::toggleTheme));
+        bar.add(view);
+
+        JMenu run = new JMenu("Ejecutar");
+        run.add(menuItem("Compilar", KeyEvent.VK_F5, 0, this::compileAction));
+        run.add(menuItem("Limpiar consola", KeyEvent.VK_L, InputEvent.CTRL_DOWN_MASK,
+                () -> outputPanel.getLog().clear()));
+        bar.add(run);
+
+        JMenu help = new JMenu("Ayuda");
+        help.add(menuItem("Atajos de teclado", this::showShortcuts));
+        help.add(menuItem("Acerca de c3d_Resistance", this::showAbout));
+        bar.add(help);
+
+        return bar;
+    }
+
+    private void wireExplorer() {
+        explorer.setOnOpenFile(this::openFile);
+        explorer.setOnNewFile(this::createFileIn);
+        explorer.setOnNewFolder(this::createFolderIn);
+        explorer.setOnRename(this::renamePath);
+        explorer.setOnDelete(this::deletePath);
+        explorer.setOnDownload(this::downloadPath);
+        explorer.setOnStatus(statusBar::setMessage);
+        explorer.setOnRefresh(() -> {
+            Path root = explorer.getRootPath();
+            if (root != null) {
+                explorer.setRoot(root);
+                statusBar.setMessage("Explorador actualizado.");
+            }
+        });
+    }
+
+    private void wireEditorTabs() {
+        editorTabs.setOnActiveEditorChanged(editor -> {
+            if (editor == null) {
+                statusBar.setLanguage("Sin archivo");
+                statusBar.setCaret(1, 1);
+            } else {
+                statusBar.setLanguage(LanguageTokenMakerFactory.displayName(editor.getFile()));
+                statusBar.setCaret(editor.getCaretLine(), editor.getCaretColumn());
+            }
+        });
+    }
+
+    private void loadDemoData() {
+        outputPanel.getProblems().addDemoProblems();
+        outputPanel.getSymbols().addDemoSymbols();
+        outputPanel.getQuadruples().addDemoQuadruples();
+        outputPanel.getCViewer().setContent(String.join("\n",
+                "int main() {",
+                "    int a = 5;",
+                "    int b = 3;",
+                "    int resultado = (a + b) * 2;",
+                "    printf(\"%d\\n\", resultado);",
+                "    return 0;",
+                "}"));
+        outputPanel.getRiscvViewer().setContent(String.join("\n",
+                ".data",
+                "a: .word 5",
+                "b: .word 3",
+                ".text",
+                ".globl main",
+                "main:",
+                "    lw t0, a",
+                "    lw t1, b",
+                "    add t2, t0, t1",
+                "    slli t2, t2, 1",
+                "    mv a0, t2",
+                "    li a7, 1",
+                "    ecall",
+                "    li a7, 10",
+                "    ecall"));
+        outputPanel.getLog().info("Bienvenido a c3d_Resistance.");
+        outputPanel.getLog().info("Abre una carpeta de trabajo para comenzar.");
+        outputPanel.getLog().success("Entorno listo.");
+    }
+
+    private void newFileAction() {
+        Path directory = workspaceRoot;
+        if (directory == null) {
+            int choice = JOptionPane.showConfirmDialog(this,
+                    "No hay una carpeta abierta.\n¿Deseas seleccionar una ahora?",
+                    "Nuevo archivo", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            if (choice != JOptionPane.YES_OPTION) {
+                return;
+            }
+            openFolderAction();
+            directory = workspaceRoot;
+            if (directory == null) {
+                return;
+            }
+        }
+        createFileIn(directory);
+    }
+
+    private void newFolderAction() {
+        Path directory = workspaceRoot;
+        if (directory == null) {
+            int choice = JOptionPane.showConfirmDialog(this,
+                    "No hay una carpeta abierta.\n¿Deseas seleccionar una ahora?",
+                    "Nueva carpeta", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+            if (choice != JOptionPane.YES_OPTION) {
+                return;
+            }
+            openFolderAction();
+            directory = workspaceRoot;
+            if (directory == null) {
+                return;
+            }
+        }
+        createFolderIn(directory);
+    }
+
+    private void createFileIn(Path directory) {
+        String name = NewFileDialog.showDialog(this, ".y");
+        if (name == null) {
+            return;
+        }
+        try {
+            Path file = WorkspaceManager.createFile(directory, name, ".y");
+            explorer.refreshDirectory(directory);
+            openFile(file);
+            statusBar.setMessage("Archivo creado: " + file.getFileName());
+            outputPanel.getLog().success("Archivo creado: " + file);
+        } catch (IOException ex) {
+            showError("No se pudo crear el archivo.", ex);
+        }
+    }
+
+    private void createFolderIn(Path directory) {
+        String name = JOptionPane.showInputDialog(this, "Nombre de la carpeta:",
+                "Nueva carpeta", JOptionPane.QUESTION_MESSAGE);
+        if (name == null) {
+            return;
+        }
+        try {
+            Path folder = WorkspaceManager.createDirectory(directory, name);
+            explorer.refreshDirectory(directory);
+            statusBar.setMessage("Carpeta creada: " + folder.getFileName());
+            outputPanel.getLog().success("Carpeta creada: " + folder);
+        } catch (IOException ex) {
+            showError("No se pudo crear la carpeta.", ex);
+        }
+    }
+
+    private void openFileAction() {
+        Path file = WorkspaceManager.chooseFile(this);
+        if (file != null) {
+            openFile(file);
+        }
+    }
+
+    private void openFile(Path file) {
+        if (editorTabs.openFile(file)) {
+            statusBar.setMessage("Archivo abierto: " + file.getFileName());
+            outputPanel.getLog().info("Archivo abierto: " + file);
+        }
+    }
+
+    private void openFolderAction() {
+        Path directory = WorkspaceManager.chooseFolder(this);
+        if (directory == null) {
+            return;
+        }
+        workspaceRoot = directory.toAbsolutePath().normalize();
+        explorer.setRoot(workspaceRoot);
+        setTitle("c3d_Resistance - " + displayName(workspaceRoot));
+        statusBar.setMessage("Carpeta abierta: " + workspaceRoot);
+        outputPanel.getLog().info("Carpeta de trabajo: " + workspaceRoot);
+    }
+
+    private void saveAction() {
+        if (editorTabs.getSelectedEditor() == null) {
+            statusBar.setMessage("No hay un archivo activo para guardar.");
+            return;
+        }
+        if (editorTabs.saveCurrent()) {
+            statusBar.setMessage("Archivo guardado.");
+            outputPanel.getLog().success("Archivo guardado.");
+        }
+    }
+
+    private void saveAsAction() {
+        if (editorTabs.getSelectedEditor() == null) {
+            statusBar.setMessage("No hay un archivo activo para guardar.");
+            return;
+        }
+        if (editorTabs.saveCurrentAs()) {
+            statusBar.setMessage("Archivo guardado.");
+            outputPanel.getLog().success("Archivo guardado con un nuevo nombre.");
+        }
+    }
+
+    private void closeTabAction() {
+        if (editorTabs.getSelectedEditor() == null) {
+            statusBar.setMessage("No hay una pestaña abierta.");
+            return;
+        }
+        if (editorTabs.closeCurrent()) {
+            statusBar.setMessage("Pestaña cerrada.");
+        }
+    }
+
+    private void exitAction() {
+        if (editorTabs.canCloseAll()) {
+            dispose();
+        }
+    }
+
+    private void compileAction() {
+        EditorPanel editor = editorTabs.getSelectedEditor();
+        if (editor == null) {
+            outputPanel.getLog().warning("Abre un archivo antes de compilar.");
+            outputPanel.selectTab(1);
+            statusBar.setMessage("No hay un archivo activo para compilar.");
+            return;
+        }
+        String name = editor.getFile().getFileName().toString();
+        outputPanel.getLog().info("Compilando " + name + "...");
+        outputPanel.getLog().success("Compilación simulada completada.");
+        outputPanel.getProblems().addDemoProblems();
+        outputPanel.getSymbols().addDemoSymbols();
+        outputPanel.getQuadruples().addDemoQuadruples();
+        outputPanel.selectTab(0);
+        statusBar.setMessage("Compilación simulada de " + name);
+    }
+
+    private void renamePath(Path path) {
+        String current = path.getFileName().toString();
+        String name = (String) JOptionPane.showInputDialog(this, "Nuevo nombre:",
+                "Renombrar", JOptionPane.QUESTION_MESSAGE, null, null, current);
+        if (name == null || name.trim().equals(current)) {
+            return;
+        }
+        try {
+            Path renamed = WorkspaceManager.rename(path, name);
+            editorTabs.renameOpenFile(path, renamed);
+            explorer.refreshDirectory(path.getParent());
+            statusBar.setMessage("Renombrado: " + renamed.getFileName());
+            outputPanel.getLog().success("Renombrado: " + path.getFileName() + " -> " + renamed.getFileName());
+        } catch (IOException ex) {
+            showError("No se pudo renombrar el elemento.", ex);
+        }
+    }
+
+    private void deletePath(Path path) {
+        int choice = JOptionPane.showConfirmDialog(this,
+                "¿Eliminar \"" + path.getFileName() + "\"?\nEsta acción no se puede deshacer.",
+                "Eliminar", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (choice != JOptionPane.YES_OPTION) {
+            return;
+        }
+        if (!editorTabs.closeFile(path)) {
+            return;
+        }
+        try {
+            WorkspaceManager.delete(path);
+            explorer.refreshDirectory(path.getParent());
+            statusBar.setMessage("Eliminado: " + path.getFileName());
+            outputPanel.getLog().warning("Eliminado: " + path);
+        } catch (IOException ex) {
+            showError("No se pudo eliminar el elemento.", ex);
+        }
+    }
+
+    private void downloadPath(Path path) {
+        try {
+            if (WorkspaceManager.download(path, this)) {
+                statusBar.setMessage("Descarga completada: " + path.getFileName());
+                outputPanel.getLog().success("Descarga completada: " + path);
+            }
+        } catch (IOException ex) {
+            showError("No se pudo descargar el elemento.", ex);
+        }
+    }
+
+    private void navigateTo(int line, int column) {
+        EditorPanel editor = editorTabs.getSelectedEditor();
+        if (editor != null) {
+            editor.goTo(line, column);
+            statusBar.setMessage("Saltando a línea " + line + ", columna " + column + ".");
+        }
+    }
+
+    private void undoAction() {
+        RSyntaxTextArea area = currentArea();
+        if (area != null && area.canUndo()) {
+            area.undoLastAction();
+        }
+    }
+
+    private void redoAction() {
+        RSyntaxTextArea area = currentArea();
+        if (area != null && area.canRedo()) {
+            area.redoLastAction();
+        }
+    }
+
+    private void findAction() {
+        RSyntaxTextArea area = currentArea();
+        if (area == null) {
+            statusBar.setMessage("Abre un archivo para buscar.");
+            return;
+        }
+        String query = JOptionPane.showInputDialog(this, "Buscar:", "Buscar en el archivo",
+                JOptionPane.QUESTION_MESSAGE);
+        if (query == null || query.isBlank()) {
+            return;
+        }
+        String text = area.getText();
+        int start = Math.max(area.getSelectionEnd(), 0);
+        int index = text.toLowerCase().indexOf(query.toLowerCase(), start);
+        if (index < 0) {
+            index = text.toLowerCase().indexOf(query.toLowerCase());
+        }
+        if (index < 0) {
+            statusBar.setMessage("No se encontró \"" + query + "\".");
+            return;
+        }
+        area.setSelectionStart(index);
+        area.setSelectionEnd(index + query.length());
+        area.requestFocusInWindow();
+        statusBar.setMessage("Coincidencia encontrada en la posición " + (index + 1) + ".");
+    }
+
+    private void editorCommand(Consumer<RSyntaxTextArea> command) {
+        RSyntaxTextArea area = currentArea();
+        if (area != null) {
+            command.accept(area);
+        }
+    }
+
+    private RSyntaxTextArea currentArea() {
+        EditorPanel editor = editorTabs.getSelectedEditor();
+        return editor == null ? null : editor.getTextArea();
+    }
+
+    private void toggleTheme() {
+        themeManager.toggle(this);
+        refreshTheme();
+        statusBar.setMessage("Tema " + (themeManager.isDark() ? "oscuro" : "claro") + " aplicado.");
+    }
+
+    private void refreshTheme() {
+        boolean dark = themeManager.isDark();
+        editorTabs.applyTheme(dark);
+        outputPanel.applyTheme(dark);
+        statusBar.setTheme(dark ? "Oscuro" : "Claro");
+        updateThemeButton();
+    }
+
+    private void updateThemeButton() {
+        if (themeButton == null) {
+            return;
+        }
+        boolean dark = themeManager.isDark();
+        themeButton.setText(dark ? "Tema claro" : "Tema oscuro");
+        themeButton.setIcon(dark ? Icons.sun() : Icons.moon());
+        themeButton.setToolTipText(dark ? "Cambiar a tema claro" : "Cambiar a tema oscuro");
+    }
+
+    private void showPreferences() {
+        PreferencesDialog dialog = new PreferencesDialog(this, themeManager.isDark(),
+                editorFont.getFamily(), editorFont.getSize());
+        dialog.setVisible(true);
+        if (!dialog.isAccepted()) {
+            return;
+        }
+        editorFont = new Font(dialog.getFontFamily(), Font.PLAIN, dialog.getFontSize());
+        editorTabs.applyFont(editorFont);
+        outputPanel.applyFont(editorFont);
+        if (dialog.isDark() != themeManager.isDark()) {
+            themeManager.setDark(dialog.isDark(), this);
+            refreshTheme();
+        }
+        statusBar.setMessage("Preferencias aplicadas.");
+    }
+
+    private void showAbout() {
+        new AboutDialog(this).setVisible(true);
+    }
+
+    private void showShortcuts() {
+        String html = "<html><b>Atajos de teclado</b><br><br>"
+                + "Ctrl+N: nuevo archivo<br>"
+                + "Ctrl+Shift+N: nueva carpeta<br>"
+                + "Ctrl+O: abrir archivo<br>"
+                + "Ctrl+Shift+O: abrir carpeta<br>"
+                + "Ctrl+S: guardar<br>"
+                + "Ctrl+Shift+S: guardar como<br>"
+                + "Ctrl+W: cerrar pestaña<br>"
+                + "Ctrl+F: buscar<br>"
+                + "F5: compilar<br>"
+                + "Ctrl+1..6: cambiar panel inferior</html>";
+        JOptionPane.showMessageDialog(this, html, "Atajos de teclado", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private void showError(String message, Exception ex) {
+        JOptionPane.showMessageDialog(this, message + "\n\n" + ex.getMessage(),
+                "Error", JOptionPane.ERROR_MESSAGE);
+        outputPanel.getLog().error(message + " " + ex.getMessage());
+    }
+
+    private JButton toolButton(String text, javax.swing.Icon icon, Runnable action) {
+        JButton button = new JButton(text, icon);
+        button.setFocusable(false);
+        button.setToolTipText(text);
+        button.putClientProperty("JButton.buttonType", "toolBarButton");
+        button.addActionListener(e -> action.run());
+        return button;
+    }
+
+    private JMenuItem menuItem(String text, Runnable action) {
+        JMenuItem item = new JMenuItem(text);
+        item.addActionListener(e -> action.run());
+        return item;
+    }
+
+    private JMenuItem menuItem(String text, int key, int modifiers, Runnable action) {
+        JMenuItem item = menuItem(text, action);
+        item.setAccelerator(KeyStroke.getKeyStroke(key, modifiers));
+        return item;
+    }
+
+    private static String displayName(Path path) {
+        Path name = path.getFileName();
+        return name == null ? path.toString() : name.toString();
+    }
+
+    private static Color borderColor() {
+        Color color = UIManager.getColor("Component.borderColor");
+        return color != null ? color : new Color(0x3C4048);
+    }
+}
