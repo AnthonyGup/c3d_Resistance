@@ -6,7 +6,7 @@ public class Retorno extends Nodo {
 
     private final Nodo expresion;
 
-    protected Retorno(Nodo expresion, int linea, int columna) {
+    public Retorno(Nodo expresion, int linea, int columna) {
         super(linea, columna);
         this.expresion = expresion;
     }

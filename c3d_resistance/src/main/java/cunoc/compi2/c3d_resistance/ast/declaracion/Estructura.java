@@ -1,0 +1,26 @@
+package cunoc.compi2.c3d_resistance.ast.declaracion;
+
+import cunoc.compi2.c3d_resistance.ast.Nodo;
+import cunoc.compi2.c3d_resistance.ast.sentencia.DeclaracionVariable;
+
+import java.util.List;
+
+public class Estructura extends Nodo {
+
+    private final String nombre;
+    private final List<DeclaracionVariable> campos;
+
+    public Estructura(int linea, int columna, String nombre, List<DeclaracionVariable> campos) {
+        super(linea, columna);
+        this.nombre = nombre;
+        this.campos = campos;
+    }
+
+    public String getNombre() {
+        return nombre;
+    }
+
+    public List<DeclaracionVariable> getCampos() {
+        return campos;
+    }
+}
