@@ -47,4 +47,8 @@ public class DeclaracionVariable extends Nodo {
     public Nodo getInicializador() {
         return inicializador;
     }
+
+    public List<Nodo> getDimensiones() {
+        return dimensiones;
+    }
 }
