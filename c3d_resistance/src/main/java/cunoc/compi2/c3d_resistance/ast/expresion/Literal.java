@@ -1,5 +1,6 @@
-package cunoc.compi2.c3d_resistance.ast.nodos;
+package cunoc.compi2.c3d_resistance.ast.expresion;
 
+import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
 
 public class Literal extends Nodo {
@@ -16,17 +17,8 @@ public class Literal extends Nodo {
     public Tipo getTipo() {
         return tipo;
     }
+
     public String getValor() {
         return valor;
-    }
-
-    @Override
-    public Tipo analizar(Contexto ctx) {
-        return null;
-    }
-
-    @Override
-    public Resultado analizar(GeneradorC3D gen) {
-        return null;
     }
 }
