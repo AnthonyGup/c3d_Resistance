@@ -1,6 +1,9 @@
 package cunoc.compi2.c3d_resistance.ast.expresion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
 
 public class Ternario extends Nodo {
 
@@ -25,5 +28,30 @@ public class Ternario extends Nodo {
 
     public Nodo getFalso() {
         return falso;
+    }
+
+    @Override
+    public TipoSemantico analizar(ContextoSemantico ctx) {
+        TipoSemantico tipoCondicion = condicion.analizar(ctx);
+        TipoSemantico tipoVerdadero = verdadero.analizar(ctx);
+        TipoSemantico tipoFalso = falso.analizar(ctx);
+        if (tipoCondicion == null) {
+            return null;
+        }
+        if (!CompatibilidadTipos.esBooleano(tipoCondicion)) {
+            ctx.reportar("La condicion del operador ternario debe ser booleana", getLinea(), getColumna());
+            return null;
+        }
+        if (tipoVerdadero == null || tipoFalso == null) {
+            return null;
+        }
+        if (CompatibilidadTipos.esAsignable(tipoVerdadero, tipoFalso)) {
+            return tipoVerdadero;
+        }
+        if(CompatibilidadTipos.esAsignable(tipoFalso, tipoVerdadero)) {
+            return tipoFalso;
+        }
+        ctx.reportar("Las ramas del operador ternario deben tener tipos compatibles", getLinea(), getColumna());
+        return null;
     }
 }

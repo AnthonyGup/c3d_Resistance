@@ -2,6 +2,8 @@ package cunoc.compi2.c3d_resistance.ast.declaracion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 
 public class Parametro extends Nodo {
 
@@ -34,5 +36,25 @@ public class Parametro extends Nodo {
     }
     public boolean esArreglo() {
         return esArreglo;
+    }
+
+    public TipoSemantico getTipoSemantico() {
+        int dimensiones = esArreglo ? 1 : 0;
+        return new TipoSemantico(tipo, nombreTipo, dimensiones);
+    }
+
+    @Override
+    public TipoSemantico analizar(ContextoSemantico ctx) {
+        if (tipo == Tipo.STRUCT) {
+            if (nombreTipo == null) {
+                ctx.reportar("El tipo del parametro '" + nombre + "' no es valido", getLinea(), getColumna());
+                return null;
+            }
+            if (!ctx.getTablaTipos().existeTipo(nombreTipo)) {
+                ctx.reportar("El tipo '" + nombreTipo + "' no existe", getLinea(), getColumna());
+                return null;
+            }
+        }
+        return TipoSemantico.de(Tipo.VOID);
     }
 }

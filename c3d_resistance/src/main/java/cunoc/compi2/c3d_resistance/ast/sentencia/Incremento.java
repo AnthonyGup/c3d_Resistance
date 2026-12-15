@@ -1,7 +1,11 @@
 package cunoc.compi2.c3d_resistance.ast.sentencia;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
+import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.ast.expresion.Acceso;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
 
 public class Incremento extends Nodo {
 
@@ -14,5 +18,21 @@ public class Incremento extends Nodo {
 
     public Acceso getObjetivo() {
         return objetivo;
+    }
+
+    @Override
+    public TipoSemantico analizar(ContextoSemantico ctx) {
+        TipoSemantico tipoObjetivo = objetivo.analizar(ctx);
+        if (!objetivo.esLValue()) {
+            ctx.reportar("El operador '++' requiere una variable asignable", getLinea(), getColumna());
+            return TipoSemantico.de(Tipo.VOID);
+        }
+        if (tipoObjetivo == null) {
+            return TipoSemantico.de(Tipo.VOID);
+        }
+        if (!CompatibilidadTipos.esNumerico(tipoObjetivo)) {
+            ctx.reportar("El operador '++' requiere un operando numerico", getLinea(), getColumna());
+        }
+        return TipoSemantico.de(Tipo.VOID);
     }
 }

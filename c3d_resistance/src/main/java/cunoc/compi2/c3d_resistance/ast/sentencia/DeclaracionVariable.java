@@ -2,7 +2,11 @@ package cunoc.compi2.c3d_resistance.ast.sentencia;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
-import cunoc.compi2.c3d_resistance.ast.expresion.Acceso;
+import cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.Simbolo;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
 
 import java.util.List;
 
@@ -50,5 +54,50 @@ public class DeclaracionVariable extends Nodo {
 
     public List<Nodo> getDimensiones() {
         return dimensiones;
+    }
+
+    public TipoSemantico obtenerTipo(ContextoSemantico ctx) {
+        TipoSemantico tipoVariable = new TipoSemantico(tipo, nombreTipo, dimensiones.size());
+        if (tipo == Tipo.STRUCT) {
+            if (nombreTipo == null) {
+                ctx.reportar("El tipo de la variable '" + nombre + "' no es valido", getLinea(), getColumna());
+                return null;
+            }
+            if (!ctx.getTablaTipos().existeTipo(nombreTipo)) {
+                ctx.reportar("El tipo '" + nombreTipo + "' no existe", getLinea(), getColumna());
+                return null;
+            }
+        }
+        for (Nodo dimension : dimensiones) {
+            TipoSemantico tipoDimension = dimension.analizar(ctx);
+            if (tipoDimension != null) {
+                if (!CompatibilidadTipos.esNumerico(tipoDimension)) {
+                    ctx.reportar("La dimension del arreglo debe ser numerica", getLinea(), getColumna());
+                }
+            }
+        }
+        return tipoVariable;
+    }
+
+    @Override
+    public TipoSemantico analizar(ContextoSemantico ctx) {
+        TipoSemantico tipoVariable = obtenerTipo(ctx);
+        TipoSemantico tipoInicializador = null;
+        if (inicializador != null) {
+            tipoInicializador = inicializador.analizar(ctx);
+        }
+        if (tipoVariable != null && tipoInicializador != null) {
+            if (!CompatibilidadTipos.esAsignable(tipoVariable, tipoInicializador)) {
+                ctx.reportar("No se puede inicializar la variable '" + nombre + "' con un valor de tipo " + tipoInicializador.getTipo(), getLinea(), getColumna());
+            }
+        }
+        if (tipoVariable == null) {
+            return TipoSemantico.de(Tipo.VOID);
+        }
+        Simbolo simbolo = new Simbolo(nombre, tipo, nombreTipo, CategoriaSimbolo.VARIABLE, dimensiones.size(), getLinea(), getColumna());
+        if (!ctx.getTablaSimbolos().declarar(simbolo)) {
+            ctx.reportar("La variable '" + nombre + "' ya esta declarada en este ambito", getLinea(), getColumna());
+        }
+        return TipoSemantico.de(Tipo.VOID);
     }
 }

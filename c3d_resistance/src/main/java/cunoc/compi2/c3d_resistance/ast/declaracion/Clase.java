@@ -1,7 +1,14 @@
 package cunoc.compi2.c3d_resistance.ast.declaracion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
+import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
+import cunoc.compi2.c3d_resistance.semantico.InfoClase;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class Clase extends Nodo {
 
@@ -44,5 +51,81 @@ public class Clase extends Nodo {
 
     public List<Metodo> getMetodos() {
         return metodos;
+    }
+
+    @Override
+    public TipoSemantico analizar(ContextoSemantico ctx) {
+        InfoClase info = new InfoClase(nombre, superclase);
+        if (!ctx.getTablaTipos().registrarClase(info)) {
+            ctx.reportar("La clase '" + nombre + "' ya esta declarada", getLinea(), getColumna());
+            return TipoSemantico.de(Tipo.VOID);
+        }
+        validarSuperclase(ctx);
+        for (Atributo atributo : atributos) {
+            if (!info.agregarAtributo(atributo.getNombre(), atributo.getTipoSemantico())) {
+                ctx.reportar("El atributo '" + atributo.getNombre() + "' ya existe en la clase '" + nombre + "'", getLinea(), getColumna());
+            }
+        }
+        for (Metodo metodo : metodos) {
+            FirmaFuncion firma = metodo.crearFirma(ctx, nombre);
+            if (info.agregarMetodo(firma) == null) {
+                ctx.reportar("El metodo '" + metodo.getNombre() + "' ya esta declarado con la misma firma", metodo.getLinea(), metodo.getColumna());
+            }
+        }
+        for (ConstructorDecl constructor : constructores) {
+            if (!constructor.getNombre().equals(nombre)) {
+                ctx.reportar("El constructor debe tener el nombre de la clase '" + nombre + "'", constructor.getLinea(), constructor.getColumna());
+                continue;
+            }
+            FirmaFuncion firma = constructor.crearFirma(ctx, nombre);
+            if (info.agregarConstructor(firma) == null) {
+                ctx.reportar("El constructor ya esta declarado con la misma firma", constructor.getLinea(), constructor.getColumna());
+            }
+        }
+        String claseAnterior = ctx.getClaseActual();
+        ctx.setClaseActual(nombre);
+        for (Atributo atributo : atributos) {
+            atributo.analizar(ctx);
+        }
+        for (Metodo metodo : metodos) {
+            metodo.analizar(ctx);
+        }
+        for (ConstructorDecl constructor : constructores) {
+            if (!constructor.getNombre().equals(nombre)) {
+                continue;
+            }
+            constructor.analizar(ctx);
+        }
+        ctx.setClaseActual(claseAnterior);
+        return TipoSemantico.de(Tipo.VOID);
+    }
+
+    private void validarSuperclase(ContextoSemantico ctx) {
+        if (superclase == null) {
+            return;
+        }
+        if (ctx.getTablaTipos().buscarClase(superclase) == null) {
+            ctx.reportar("La superclase '" + superclase + "' no existe", getLinea(), getColumna());
+            return;
+        }
+        if (hayCicloHerencia(ctx)) {
+            ctx.reportar("Herencia ciclica detectada en la clase '" + nombre + "'", getLinea(), getColumna());
+        }
+    }
+
+    private boolean hayCicloHerencia(ContextoSemantico ctx) {
+        Set<String> visitadas = new HashSet<>();
+        String actual = superclase;
+        while (actual != null && visitadas.add(actual)) {
+            if (actual.equals(nombre)) {
+                return true;
+            }
+            InfoClase info = ctx.getTablaTipos().buscarClase(actual);
+            if (info == null) {
+                return false;
+            }
+            actual = info.getSuperclase();
+        }
+        return actual != null;
     }
 }

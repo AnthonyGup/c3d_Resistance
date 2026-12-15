@@ -1,6 +1,9 @@
 package cunoc.compi2.c3d_resistance.ast.sentencia;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
+import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import java.util.List;
 
 public class Imprimir extends Nodo {
@@ -14,5 +17,13 @@ public class Imprimir extends Nodo {
 
     public List<Nodo> getExpresiones() {
         return expresiones;
+    }
+
+    @Override
+    public TipoSemantico analizar(ContextoSemantico ctx) {
+        for (Nodo expresion : expresiones) {
+            expresion.analizar(ctx);
+        }
+        return TipoSemantico.de(Tipo.VOID);
     }
 }

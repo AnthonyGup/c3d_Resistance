@@ -2,6 +2,9 @@ package cunoc.compi2.c3d_resistance.ast.declaracion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
 
 public class Atributo extends Nodo {
 
@@ -44,5 +47,33 @@ public class Atributo extends Nodo {
 
     public Nodo getInicializador() {
         return inicializador;
+    }
+
+    public TipoSemantico getTipoSemantico() {
+        return new TipoSemantico(tipo, nombreTipo, dimensiones);
+    }
+
+    @Override
+    public TipoSemantico analizar(ContextoSemantico ctx) {
+        TipoSemantico tipoAtributo = getTipoSemantico();
+        if (tipo == Tipo.STRUCT) {
+            if (nombreTipo == null) {
+                ctx.reportar("El tipo del atributo '" + nombre + "' no es valido", getLinea(), getColumna());
+                return TipoSemantico.de(Tipo.VOID);
+            }
+            if (!ctx.getTablaTipos().existeTipo(nombreTipo)) {
+                ctx.reportar("El tipo '" + nombreTipo + "' no existe", getLinea(), getColumna());
+                return TipoSemantico.de(Tipo.VOID);
+            }
+        }
+        if (inicializador != null) {
+            TipoSemantico tipoInicializador = inicializador.analizar(ctx);
+            if (tipoInicializador != null) {
+                if (!CompatibilidadTipos.esAsignable(tipoAtributo, tipoInicializador)) {
+                    ctx.reportar("No se puede inicializar el atributo '" + nombre + "' con un valor de tipo " + tipoInicializador.getTipo(), getLinea(), getColumna());
+                }
+            }
+        }
+        return TipoSemantico.de(Tipo.VOID);
     }
 }
