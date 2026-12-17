@@ -40,7 +40,7 @@ public class Para extends Nodo {
 
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
-        ctx.getTablaSimbolos().abrirAmbito();
+        ctx.getTablaSimbolos().abrirAmbito("para");
         if (inicializador != null) {
             inicializador.analizar(ctx);
         }

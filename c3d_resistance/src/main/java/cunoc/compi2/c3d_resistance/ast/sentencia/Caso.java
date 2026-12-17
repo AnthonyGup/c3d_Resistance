@@ -27,7 +27,7 @@ public class Caso extends Nodo {
         if (valor != null) {
             TipoSemantico tipoValor = valor.analizar(ctx);
             if (tipoValor != null && tipoSeleccion != null) {
-                if (!CompatibilidadTipos.esAsignable(tipoSeleccion, tipoValor)) {
+                if (!CompatibilidadTipos.esAsignable(tipoSeleccion, tipoValor, ctx.getTablaTipos())) {
                     ctx.reportar("El valor del caso no es compatible con la expresion de seleccion", getLinea(), getColumna());
                 }
             }

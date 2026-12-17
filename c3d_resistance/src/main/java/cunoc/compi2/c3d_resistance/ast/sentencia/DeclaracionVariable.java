@@ -87,7 +87,7 @@ public class DeclaracionVariable extends Nodo {
             tipoInicializador = inicializador.analizar(ctx);
         }
         if (tipoVariable != null && tipoInicializador != null) {
-            if (!CompatibilidadTipos.esAsignable(tipoVariable, tipoInicializador)) {
+            if (!CompatibilidadTipos.esAsignable(tipoVariable, tipoInicializador, ctx.getTablaTipos())) {
                 ctx.reportar("No se puede inicializar la variable '" + nombre + "' con un valor de tipo " + tipoInicializador.getTipo(), getLinea(), getColumna());
             }
         }

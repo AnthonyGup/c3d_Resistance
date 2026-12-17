@@ -98,6 +98,10 @@ public class FirmaFuncion {
     }
 
     public boolean compatible(List<TipoSemantico> argumentos) {
+        return compatible(argumentos, null);
+    }
+
+    public boolean compatible(List<TipoSemantico> argumentos, TablaTipos tablaTipos) {
         if (argumentos == null) {
             return false;
         }
@@ -105,7 +109,7 @@ public class FirmaFuncion {
             return false;
         }
         for (int i = 0; i < parametros.size(); i++) {
-            if (!CompatibilidadTipos.esAsignable(parametros.get(i), argumentos.get(i))) {
+            if (!CompatibilidadTipos.esAsignable(parametros.get(i), argumentos.get(i), tablaTipos)) {
                 return false;
             }
         }

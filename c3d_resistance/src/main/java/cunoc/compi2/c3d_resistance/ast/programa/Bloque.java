@@ -22,7 +22,7 @@ public class Bloque extends Nodo {
 
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
-        ctx.getTablaSimbolos().abrirAmbito();
+        ctx.getTablaSimbolos().abrirAmbito("bloque");
         for (Nodo nodo : sentencias) {
             nodo.analizar(ctx);
         }

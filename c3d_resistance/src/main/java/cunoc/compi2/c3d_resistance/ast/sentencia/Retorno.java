@@ -45,7 +45,7 @@ public class Retorno extends Nodo {
             return TipoSemantico.de(Tipo.VOID);
         }
         if (tipoExpresion != null) {
-            if (!CompatibilidadTipos.esAsignable(tipoRetorno, tipoExpresion)) {
+            if (!CompatibilidadTipos.esAsignable(tipoRetorno, tipoExpresion, ctx.getTablaTipos())) {
                 ctx.reportar("El valor retornado no es compatible con el tipo de retorno", getLinea(), getColumna());
             }
         }

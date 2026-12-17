@@ -1,0 +1,311 @@
+package cunoc.compi2.c3d_resistance.compilador;
+
+import cunoc.compi2.c3d_resistance.ast.Nodo;
+import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.ast.builders.PiglatinAstBuilder;
+import cunoc.compi2.c3d_resistance.ast.builders.YAstBuilder;
+import cunoc.compi2.c3d_resistance.ast.builders.ZetarianoAstBuilder;
+import cunoc.compi2.c3d_resistance.ast.programa.Programa;
+import cunoc.compi2.c3d_resistance.ast.sentencia.Importacion;
+import cunoc.compi2.c3d_resistance.errores.ErrorCompilacion;
+import cunoc.compi2.c3d_resistance.errores.ErrorSintaxisListener;
+import cunoc.compi2.c3d_resistance.errores.GestorErrores;
+import cunoc.compi2.c3d_resistance.errores.TipoError;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.ErrorSemantico;
+import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
+import cunoc.compi2.c3d_resistance.semantico.InfoClase;
+import cunoc.compi2.c3d_resistance.semantico.InfoEstructura;
+import cunoc.compi2.c3d_resistance.semantico.RegistroSimbolo;
+import cunoc.compi2.c3d_resistance.semantico.Simbolo;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
+import cunoc.compi2.lenguajes.piglatin.PiglatinLexer;
+import cunoc.compi2.lenguajes.piglatin.PiglatinParser;
+import cunoc.compi2.lenguajes.y.YLexer;
+import cunoc.compi2.lenguajes.y.YParser;
+import cunoc.compi2.lenguajes.zetariano.ZetarianoLexer;
+import cunoc.compi2.lenguajes.zetariano.ZetarianoParser;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import org.antlr.v4.runtime.CharStreams;
+import org.antlr.v4.runtime.CommonTokenStream;
+
+public class ServicioCompilacion {
+
+    public ResultadoCompilacion compilar(Path archivo, String codigo) {
+        GestorErrores gestorErrores = new GestorErrores();
+        ContextoSemantico contexto = new ContextoSemantico();
+        Set<Path> visitados = new HashSet<>();
+        if (archivo != null) {
+            visitados.add(archivo.toAbsolutePath().normalize());
+        }
+
+        Programa programa = parsearArchivo(archivo, codigo, gestorErrores);
+        if (programa == null) {
+            return new ResultadoCompilacion(gestorErrores.getErrores(), List.of(), List.of());
+        }
+
+        analizarImports(programa, archivo, contexto, gestorErrores, visitados);
+        programa.analizar(contexto);
+        return construirResultado(gestorErrores, contexto);
+    }
+
+    private void analizarImports(Programa programa, Path archivoActual, ContextoSemantico contexto,
+            GestorErrores gestorErrores, Set<Path> visitados) {
+        Path base = archivoActual == null ? null : archivoActual.toAbsolutePath().normalize().getParent();
+        for (Nodo nodo : programa.getSentencias()) {
+            if (!(nodo instanceof Importacion importacion)) {
+                continue;
+            }
+            Path ruta = resolverRuta(base, importacion.getRuta());
+            if (ruta == null) {
+                gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
+                        "No se encontro el archivo importado: " + importacion.getRuta(),
+                        importacion.getLinea(), importacion.getColumna()));
+                continue;
+            }
+            Path canonica = ruta.toAbsolutePath().normalize();
+            if (!visitados.add(canonica)) {
+                continue;
+            }
+            Programa importado = parsearArchivo(canonica, null, gestorErrores);
+            if (importado == null) {
+                continue;
+            }
+            analizarImports(importado, canonica, contexto, gestorErrores, visitados);
+            importado.analizar(contexto);
+        }
+    }
+
+    private Path    resolverRuta(Path base, String rutaImportada) {
+        int punto = rutaImportada.lastIndexOf('.');
+        if (punto <= 0) {
+            return null;
+        }
+        String relativa = rutaImportada.substring(0, punto).replace('.', java.io.File.separatorChar)
+                + rutaImportada.substring(punto);
+        Path candidata = Paths.get(relativa);
+        if (base != null) {
+            Path resuelta = base.resolve(candidata);
+            if (Files.isRegularFile(resuelta)) {
+                return resuelta;
+            }
+        }
+        if (Files.isRegularFile(candidata)) {
+            return candidata;
+        }
+        return null;
+    }
+
+    private Programa parsearArchivo(Path archivo, String codigo, GestorErrores gestorErrores) {
+        try {
+            String nombre = archivo == null ? "archivo.pig" : archivo.getFileName().toString();
+            String fuente = codigo;
+            if (fuente == null) {
+                fuente = Files.readString(archivo, StandardCharsets.UTF_8);
+            }
+            GestorErrores gestorArchivo = new GestorErrores();
+            Programa programa = null;
+            String extension = obtenerExtension(nombre);
+            if (extension.equals("pig")) {
+                programa = parsearPiglatin(fuente, gestorArchivo);
+            } else if (extension.equals("y")) {
+                programa = parsearY(fuente, gestorArchivo);
+            } else if (extension.equals("z")) {
+                programa = parsearZetariano(fuente, gestorArchivo);
+            } else {
+                gestorArchivo.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
+                        "Extension no soportada: " + extension, 1, 1));
+            }
+            for (ErrorCompilacion error : gestorArchivo.getErrores()) {
+                gestorErrores.agregar(error);
+            }
+            return programa;
+        } catch (IOException e) {
+            gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
+                    "No se pudo leer el archivo: " + e.getMessage(), 1, 1));
+            return null;
+        }
+    }
+
+    private ResultadoCompilacion construirResultado(GestorErrores gestorErrores, ContextoSemantico contexto) {
+        List<ErrorCompilacion> errores = new ArrayList<>(gestorErrores.getErrores());
+        for (ErrorSemantico error : contexto.getErrores()) {
+            errores.add(new ErrorCompilacion(TipoError.SEMANTICO, error.getMensaje(), error.getLinea(), error.getColumna()));
+        }
+        return new ResultadoCompilacion(errores, construirFilasSimbolos(contexto), construirFilasTipos(contexto));
+    }
+
+    private Programa parsearPiglatin(String codigo, GestorErrores gestorErrores) {
+        PiglatinLexer lexer = new PiglatinLexer(CharStreams.fromString(codigo));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
+        PiglatinParser parser = new PiglatinParser(tokens);
+        configurarErrores(lexer, parser, gestorErrores);
+        PiglatinParser.ProgramaContext contexto = parser.programa();
+        if (gestorErrores.hayErrores()) {
+            return null;
+        }
+        Nodo nodo = new PiglatinAstBuilder().visit(contexto);
+        return (Programa) nodo;
+    }
+
+    private Programa parsearY(String codigo, GestorErrores gestorErrores) {
+        YLexer lexer = new YLexer(CharStreams.fromString(codigo));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
+        YParser parser = new YParser(tokens);
+        configurarErrores(lexer, parser, gestorErrores);
+        YParser.ProgramaContext contexto = parser.programa();
+        if (gestorErrores.hayErrores()) {
+            return null;
+        }
+        Nodo nodo = new YAstBuilder().visit(contexto);
+        return (Programa) nodo;
+    }
+
+    private Programa parsearZetariano(String codigo, GestorErrores gestorErrores) {
+        ZetarianoLexer lexer = new ZetarianoLexer(CharStreams.fromString(codigo));
+        CommonTokenStream tokens = new CommonTokenStream(lexer);
+        ZetarianoParser parser = new ZetarianoParser(tokens);
+        configurarErrores(lexer, parser, gestorErrores);
+        ZetarianoParser.ProgramaContext contexto = parser.programa();
+        if (gestorErrores.hayErrores()) {
+            return null;
+        }
+        Nodo nodo = new ZetarianoAstBuilder().visit(contexto);
+        return (Programa) nodo;
+    }
+
+    private void configurarErrores(org.antlr.v4.runtime.Lexer lexer, org.antlr.v4.runtime.Parser parser, GestorErrores gestorErrores) {
+        ErrorSintaxisListener listener = new ErrorSintaxisListener(gestorErrores);
+        lexer.removeErrorListeners();
+        lexer.addErrorListener(listener);
+        parser.removeErrorListeners();
+        parser.addErrorListener(listener);
+    }
+
+    private List<Object[]> construirFilasSimbolos(ContextoSemantico contexto) {
+        List<Object[]> filas = new ArrayList<>();
+        for (RegistroSimbolo registro : contexto.getTablaSimbolos().getRegistros()) {
+            Simbolo simbolo = registro.getSimbolo();
+            filas.add(new Object[] {
+                    simbolo.getNombre(),
+                    formatearTipo(simbolo.getTipo(), simbolo.getNombreTipo(), simbolo.getDimensiones()),
+                    simbolo.getCategoria().name(),
+                    registro.getAmbito(),
+                    simbolo.getLinea()
+            });
+        }
+        return filas;
+    }
+
+    private List<Object[]> construirFilasTipos(ContextoSemantico contexto) {
+        List<Object[]> filas = new ArrayList<>();
+        for (Map.Entry<String, InfoEstructura> entrada : contexto.getTablaTipos().getEstructuras().entrySet()) {
+            InfoEstructura estructura = entrada.getValue();
+            filas.add(new Object[] {
+                    estructura.getNombre(),
+                    "ESTRUCTURA",
+                    "-",
+                    "-",
+                    "campos: " + estructura.getCampos().size()
+            });
+        }
+        for (Map.Entry<String, InfoClase> entrada : contexto.getTablaTipos().getClases().entrySet()) {
+            InfoClase clase = entrada.getValue();
+            String superclase = clase.getSuperclase() == null ? "-" : clase.getSuperclase();
+            filas.add(new Object[] {
+                    clase.getNombre(),
+                    "CLASE",
+                    "-",
+                    superclase,
+                    "atributos: " + clase.getAtributos().size() + ", metodos: " + clase.getMetodos().size() + ", constructores: " + clase.getConstructores().size()
+            });
+            for (FirmaFuncion constructor : clase.getConstructores()) {
+                filas.add(new Object[] {
+                        constructor.getNombre(),
+                        "CONSTRUCTOR",
+                        "void",
+                        clase.getNombre(),
+                        formatearParametros(constructor)
+                });
+            }
+            for (Map.Entry<String, List<FirmaFuncion>> metodo : clase.getMetodos().entrySet()) {
+                for (FirmaFuncion firma : metodo.getValue()) {
+                    filas.add(new Object[] {
+                            firma.getNombre(),
+                            "METODO",
+                            formatearTipoSemantico(firma.getRetorno()),
+                            clase.getNombre(),
+                            formatearParametros(firma)
+                    });
+                }
+            }
+        }
+        for (Map.Entry<String, List<FirmaFuncion>> entrada : contexto.getTablaTipos().getFunciones().entrySet()) {
+            for (FirmaFuncion firma : entrada.getValue()) {
+                filas.add(new Object[] {
+                        firma.getNombre(),
+                        "FUNCION",
+                        formatearTipoSemantico(firma.getRetorno()),
+                        "global",
+                        formatearParametros(firma)
+                });
+            }
+        }
+        return filas;
+    }
+
+    private String formatearParametros(FirmaFuncion firma) {
+        List<String> partes = new ArrayList<>();
+        List<TipoSemantico> parametros = firma.getParametros();
+        List<Boolean> referencias = firma.getPorReferencia();
+        for (int i = 0; i < parametros.size(); i++) {
+            String parametro = formatearTipoSemantico(parametros.get(i));
+            if (i < referencias.size() && Boolean.TRUE.equals(referencias.get(i))) {
+                parametro = "ref " + parametro;
+            }
+            partes.add(parametro);
+        }
+        return String.join(", ", partes);
+    }
+
+    private String formatearTipo(Tipo tipo, String nombreTipo, int dimensiones) {
+        String base;
+        if (tipo == Tipo.STRUCT) {
+            base = nombreTipo == null ? "STRUCT" : nombreTipo;
+        } else {
+            base = tipo.name();
+        }
+        StringBuilder texto = new StringBuilder(base);
+        for (int i = 0; i < dimensiones; i++) {
+            texto.append("[]");
+        }
+        return texto.toString();
+    }
+
+    private String formatearTipoSemantico(TipoSemantico tipo) {
+        if (tipo == null) {
+            return "-";
+        }
+        return formatearTipo(tipo.getTipo(), tipo.getNombreTipo(), tipo.getDimensiones());
+    }
+
+    private String obtenerExtension(String nombreArchivo) {
+        if (nombreArchivo == null) {
+            return "";
+        }
+        int punto = nombreArchivo.lastIndexOf('.');
+        if (punto < 0 || punto == nombreArchivo.length() - 1) {
+            return "";
+        }
+        return nombreArchivo.substring(punto + 1).toLowerCase();
+    }
+}

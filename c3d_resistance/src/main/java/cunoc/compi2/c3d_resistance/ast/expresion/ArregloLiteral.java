@@ -59,10 +59,10 @@ public class ArregloLiteral extends Nodo {
             }
             return new TipoSemantico(Tipo.NUMERUS, null, a.getDimensiones());
         }
-        if (CompatibilidadTipos.esAsignable(a, b)) {
+        if (CompatibilidadTipos.esAsignable(a, b, ctx.getTablaTipos())) {
             return a;
         }
-        if (CompatibilidadTipos.esAsignable(b, a)) {
+        if (CompatibilidadTipos.esAsignable(b, a, ctx.getTablaTipos())) {
             return b;
         }
         ctx.reportar("Todos los elementos del arreglo deben tener tipos compatibles", getLinea(), getColumna());

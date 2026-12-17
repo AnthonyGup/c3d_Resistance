@@ -56,7 +56,7 @@ public class Funcion extends Nodo {
         if (ctx.getTablaTipos().registrarFuncion(firma) == null) {
             ctx.reportar("La funcion '" + nombre + "' ya esta declarada con la misma firma", getLinea(), getColumna());
         }
-        ctx.getTablaSimbolos().abrirAmbito();
+        ctx.getTablaSimbolos().abrirAmbito("funcion:" + nombre);
         for (Parametro parametro : parametros) {
             declararParametro(ctx, parametro);
         }

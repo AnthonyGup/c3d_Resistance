@@ -69,7 +69,7 @@ public class Atributo extends Nodo {
         if (inicializador != null) {
             TipoSemantico tipoInicializador = inicializador.analizar(ctx);
             if (tipoInicializador != null) {
-                if (!CompatibilidadTipos.esAsignable(tipoAtributo, tipoInicializador)) {
+                if (!CompatibilidadTipos.esAsignable(tipoAtributo, tipoInicializador, ctx.getTablaTipos())) {
                     ctx.reportar("No se puede inicializar el atributo '" + nombre + "' con un valor de tipo " + tipoInicializador.getTipo(), getLinea(), getColumna());
                 }
             }

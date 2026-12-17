@@ -137,6 +137,40 @@ public class TablaTipos {
         return null;
     }
 
+    public boolean esSubtipo(String nombreSubtipo, String nombreSupertipo) {
+        if (nombreSubtipo == null || nombreSupertipo == null) {
+            return false;
+        }
+        if (nombreSubtipo.equals(nombreSupertipo)) {
+            return true;
+        }
+        Set<String> visitadas = new HashSet<>();
+        InfoClase clase = clases.get(nombreSubtipo);
+        while (clase != null && visitadas.add(clase.getNombre())) {
+            String superclase = clase.getSuperclase();
+            if (superclase == null) {
+                return false;
+            }
+            if (superclase.equals(nombreSupertipo)) {
+                return true;
+            }
+            clase = clases.get(superclase);
+        }
+        return false;
+    }
+
+    public Map<String, List<FirmaFuncion>> getFunciones() {
+        return java.util.Collections.unmodifiableMap(funciones);
+    }
+
+    public Map<String, InfoEstructura> getEstructuras() {
+        return java.util.Collections.unmodifiableMap(estructuras);
+    }
+
+    public Map<String, InfoClase> getClases() {
+        return java.util.Collections.unmodifiableMap(clases);
+    }
+
     private boolean contieneFirma(List<FirmaFuncion> firmas, FirmaFuncion firma) {
         for (FirmaFuncion existente : firmas) {
             if (existente.mismaFirma(firma)) {

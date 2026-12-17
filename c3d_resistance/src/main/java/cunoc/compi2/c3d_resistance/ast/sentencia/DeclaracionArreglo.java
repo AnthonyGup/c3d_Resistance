@@ -70,7 +70,7 @@ public class DeclaracionArreglo extends Nodo {
         for (Nodo inicializador : inicializadores) {
             TipoSemantico tipoInicializador = inicializador.analizar(ctx);
             if (tipoInicializador != null && tipoValido) {
-                if (!CompatibilidadTipos.esAsignable(tipoElementoSemantico, tipoInicializador)) {
+                if (!CompatibilidadTipos.esAsignable(tipoElementoSemantico, tipoInicializador, ctx.getTablaTipos())) {
                     ctx.reportar("El inicializador " + (indice + 1) + " no es compatible con el tipo del arreglo", getLinea(), getColumna());
                 }
             }

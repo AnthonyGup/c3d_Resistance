@@ -15,6 +15,7 @@ public final class OutputPanel extends JPanel {
     private final ProblemsPanel problems;
     private final LogPanel log;
     private final SymbolsPanel symbols;
+    private final TiposPanel tipos;
     private final QuadruplesPanel quadruples;
     private final CodeViewerPanel cViewer;
     private final CodeViewerPanel riscvViewer;
@@ -26,6 +27,7 @@ public final class OutputPanel extends JPanel {
         problems = new ProblemsPanel(onNavigate);
         log = new LogPanel();
         symbols = new SymbolsPanel();
+        tipos = new TiposPanel();
         quadruples = new QuadruplesPanel();
         cViewer = new CodeViewerPanel("Código C generado", LanguageTokenMakerFactory.STYLE_C,
                 "salida.c", "Compilar", dark);
@@ -35,6 +37,7 @@ public final class OutputPanel extends JPanel {
         tabs.addTab("Problemas", Icons.warning(), problems);
         tabs.addTab("Consola", Icons.terminal(), log);
         tabs.addTab("Símbolos", Icons.list(), symbols);
+        tabs.addTab("Tipos", Icons.table(), tipos);
         tabs.addTab("Cuádruplas", Icons.table(), quadruples);
         tabs.addTab("Código C", Icons.code(), cViewer);
         tabs.addTab("RISC-V", Icons.run(), riscvViewer);
@@ -52,6 +55,10 @@ public final class OutputPanel extends JPanel {
 
     public SymbolsPanel getSymbols() {
         return symbols;
+    }
+
+    public TiposPanel getTipos() {
+        return tipos;
     }
 
     public QuadruplesPanel getQuadruples() {

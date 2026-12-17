@@ -184,7 +184,7 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
         }
         Nodo inicializador = null;
         if (ctx.ASIGNACION() != null) {
-            YParser.ExpresionContext ultima = ctx.expresion(totalExpresiones);
+            YParser.ExpresionContext ultima = ctx.expresion(totalExpresiones - 1);
             inicializador = visit(ultima);
         }
         int linea = obtenerLinea(ctx);

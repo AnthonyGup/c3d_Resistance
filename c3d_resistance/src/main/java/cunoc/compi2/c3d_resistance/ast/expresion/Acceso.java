@@ -250,7 +250,7 @@ public class Acceso extends Nodo {
         }
         List<FirmaFuncion> compatibles = new ArrayList<>();
         for (FirmaFuncion firma : candidatos) {
-            if (firma.compatible(tiposArgumentos)) {
+            if (firma.compatible(tiposArgumentos, ctx.getTablaTipos())) {
                 compatibles.add(firma);
             }
         }

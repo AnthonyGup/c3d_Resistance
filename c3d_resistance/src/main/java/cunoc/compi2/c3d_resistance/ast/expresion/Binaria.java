@@ -71,7 +71,7 @@ public class Binaria extends Nodo {
             return TipoSemantico.de(Tipo.BOOL);
         }
         if (operador.equals("==") || operador.equals("!=")) {
-            if (!CompatibilidadTipos.equivalentes(tipoIzquierda, tipoDerecha) && !CompatibilidadTipos.esAsignable(tipoIzquierda, tipoDerecha) && !CompatibilidadTipos.esAsignable(tipoDerecha, tipoIzquierda)) {
+            if (!CompatibilidadTipos.equivalentes(tipoIzquierda, tipoDerecha) && !CompatibilidadTipos.esAsignable(tipoIzquierda, tipoDerecha, ctx.getTablaTipos()) && !CompatibilidadTipos.esAsignable(tipoDerecha, tipoIzquierda, ctx.getTablaTipos())) {
                 ctx.reportar("No se pueden comparar " + tipoIzquierda.getTipo() + " y " + tipoDerecha.getTipo(), getLinea(), getColumna());
                 return null;
             }

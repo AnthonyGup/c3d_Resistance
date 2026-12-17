@@ -45,10 +45,10 @@ public class Ternario extends Nodo {
         if (tipoVerdadero == null || tipoFalso == null) {
             return null;
         }
-        if (CompatibilidadTipos.esAsignable(tipoVerdadero, tipoFalso)) {
+        if (CompatibilidadTipos.esAsignable(tipoVerdadero, tipoFalso, ctx.getTablaTipos())) {
             return tipoVerdadero;
         }
-        if(CompatibilidadTipos.esAsignable(tipoFalso, tipoVerdadero)) {
+        if(CompatibilidadTipos.esAsignable(tipoFalso, tipoVerdadero, ctx.getTablaTipos())) {
             return tipoFalso;
         }
         ctx.reportar("Las ramas del operador ternario deben tener tipos compatibles", getLinea(), getColumna());

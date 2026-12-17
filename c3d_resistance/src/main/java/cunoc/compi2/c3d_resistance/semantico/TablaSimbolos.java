@@ -1,16 +1,25 @@
 package cunoc.compi2.c3d_resistance.semantico;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class TablaSimbolos {
 
     private final Pila<Ambito> ambitos;
+    private final List<RegistroSimbolo> registros;
 
     public TablaSimbolos() {
         this.ambitos = new Pila<>();
-        this.ambitos.apilar(new Ambito());
+        this.registros = new ArrayList<>();
+        this.ambitos.apilar(new Ambito("global"));
     }
 
     public void abrirAmbito() {
-        ambitos.apilar(new Ambito());
+        abrirAmbito("bloque");
+    }
+
+    public void abrirAmbito(String nombre) {
+        ambitos.apilar(new Ambito(nombre));
     }
 
     public void cerrarAmbito() {
@@ -20,7 +29,11 @@ public class TablaSimbolos {
     }
 
     public boolean declarar(Simbolo simbolo) {
-        return ambitos.cima().declarar(simbolo);
+        boolean declarado = ambitos.cima().declarar(simbolo);
+        if (declarado) {
+            registros.add(new RegistroSimbolo(simbolo, ambitos.cima().getNombre()));
+        }
+        return declarado;
     }
 
     public Simbolo resolver(String nombre) {
@@ -35,5 +48,9 @@ public class TablaSimbolos {
 
     public Simbolo resolverActual(String nombre) {
         return ambitos.cima().obtener(nombre);
+    }
+
+    public List<RegistroSimbolo> getRegistros() {
+        return List.copyOf(registros);
     }
 }

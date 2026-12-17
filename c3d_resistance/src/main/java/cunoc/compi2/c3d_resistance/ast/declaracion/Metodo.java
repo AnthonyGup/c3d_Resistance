@@ -81,7 +81,7 @@ public class Metodo extends Nodo {
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
         TipoSemantico retorno = new TipoSemantico(tipoRetorno, nombreTipoRetorno, dimensionesRetorno);
-        ctx.getTablaSimbolos().abrirAmbito();
+        ctx.getTablaSimbolos().abrirAmbito("metodo:" + nombre);
         for (Parametro parametro : parametros) {
             declararParametro(ctx, parametro);
         }

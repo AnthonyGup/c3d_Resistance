@@ -1,5 +1,8 @@
 package cunoc.compi2.c3d_resistance.ui;
 
+import cunoc.compi2.c3d_resistance.compilador.ResultadoCompilacion;
+import cunoc.compi2.c3d_resistance.compilador.ServicioCompilacion;
+import cunoc.compi2.c3d_resistance.errores.ErrorCompilacion;
 import cunoc.compi2.c3d_resistance.ui.dialogs.AboutDialog;
 import cunoc.compi2.c3d_resistance.ui.dialogs.NewFileDialog;
 import cunoc.compi2.c3d_resistance.ui.dialogs.PreferencesDialog;
@@ -7,6 +10,7 @@ import cunoc.compi2.c3d_resistance.ui.highlight.LanguageTokenMakerFactory;
 import cunoc.compi2.c3d_resistance.ui.panels.EditorPanel;
 import cunoc.compi2.c3d_resistance.ui.panels.EditorTabsPanel;
 import cunoc.compi2.c3d_resistance.ui.panels.OutputPanel;
+import cunoc.compi2.c3d_resistance.ui.panels.ProblemsPanel;
 import cunoc.compi2.c3d_resistance.ui.panels.ProjectExplorerPanel;
 import cunoc.compi2.c3d_resistance.ui.panels.StatusBar;
 import cunoc.compi2.c3d_resistance.ui.theme.ThemeManager;
@@ -22,6 +26,8 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
@@ -46,6 +52,7 @@ public final class MainFrame extends JFrame {
     private final EditorTabsPanel editorTabs;
     private final OutputPanel outputPanel;
     private final StatusBar statusBar;
+    private final ServicioCompilacion servicioCompilacion;
     private Font editorFont = EditorPanel.defaultEditorFont();
     private JButton themeButton;
     private Path workspaceRoot;
@@ -72,6 +79,7 @@ public final class MainFrame extends JFrame {
         editorTabs = new EditorTabsPanel(false, statusBar::setCaret,
                 this::openFolderAction, this::newFileAction, this::showAbout);
         outputPanel = new OutputPanel(false, this::navigateTo);
+        servicioCompilacion = new ServicioCompilacion();
 
         buildUi();
         wireExplorer();
@@ -167,9 +175,10 @@ public final class MainFrame extends JFrame {
         view.add(menuItem("Problemas", KeyEvent.VK_1, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(0)));
         view.add(menuItem("Consola", KeyEvent.VK_2, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(1)));
         view.add(menuItem("Símbolos", KeyEvent.VK_3, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(2)));
-        view.add(menuItem("Cuádruplas", KeyEvent.VK_4, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(3)));
-        view.add(menuItem("Código C", KeyEvent.VK_5, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(4)));
-        view.add(menuItem("RISC-V", KeyEvent.VK_6, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(5)));
+        view.add(menuItem("Tipos", KeyEvent.VK_4, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(3)));
+        view.add(menuItem("Cuádruplas", KeyEvent.VK_5, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(4)));
+        view.add(menuItem("Código C", KeyEvent.VK_6, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(5)));
+        view.add(menuItem("RISC-V", KeyEvent.VK_7, InputEvent.CTRL_DOWN_MASK, () -> outputPanel.selectTab(6)));
         view.addSeparator();
         view.add(menuItem("Cambiar tema", KeyEvent.VK_T, InputEvent.CTRL_DOWN_MASK, this::toggleTheme));
         bar.add(view);
@@ -218,33 +227,12 @@ public final class MainFrame extends JFrame {
     }
 
     private void loadDemoData() {
-        outputPanel.getProblems().addDemoProblems();
-        outputPanel.getSymbols().addDemoSymbols();
-        outputPanel.getQuadruples().addDemoQuadruples();
-        outputPanel.getCViewer().setContent(String.join("\n",
-                "int main() {",
-                "    int a = 5;",
-                "    int b = 3;",
-                "    int resultado = (a + b) * 2;",
-                "    printf(\"%d\\n\", resultado);",
-                "    return 0;",
-                "}"));
-        outputPanel.getRiscvViewer().setContent(String.join("\n",
-                ".data",
-                "a: .word 5",
-                "b: .word 3",
-                ".text",
-                ".globl main",
-                "main:",
-                "    lw t0, a",
-                "    lw t1, b",
-                "    add t2, t0, t1",
-                "    slli t2, t2, 1",
-                "    mv a0, t2",
-                "    li a7, 1",
-                "    ecall",
-                "    li a7, 10",
-                "    ecall"));
+        outputPanel.getProblems().clear();
+        outputPanel.getSymbols().clear();
+        outputPanel.getTipos().clear();
+        outputPanel.getQuadruples().clear();
+        outputPanel.getCViewer().setContent("");
+        outputPanel.getRiscvViewer().setContent("");
         outputPanel.getLog().info("Bienvenido a c3d_Resistance.");
         outputPanel.getLog().info("Abre una carpeta de trabajo para comenzar.");
         outputPanel.getLog().success("Entorno listo.");
@@ -392,12 +380,39 @@ public final class MainFrame extends JFrame {
         }
         String name = editor.getFile().getFileName().toString();
         outputPanel.getLog().info("Compilando " + name + "...");
-        outputPanel.getLog().success("Compilación simulada completada.");
-        outputPanel.getProblems().addDemoProblems();
-        outputPanel.getSymbols().addDemoSymbols();
-        outputPanel.getQuadruples().addDemoQuadruples();
-        outputPanel.selectTab(0);
-        statusBar.setMessage("Compilación simulada de " + name);
+        outputPanel.getProblems().clear();
+        outputPanel.getSymbols().clear();
+        outputPanel.getTipos().clear();
+        outputPanel.getQuadruples().clear();
+        outputPanel.getCViewer().setContent("");
+        outputPanel.getRiscvViewer().setContent("");
+
+        ResultadoCompilacion resultado = servicioCompilacion.compilar(editor.getFile(), editor.getText());
+        List<ProblemsPanel.Problem> problemas = new ArrayList<>();
+        for (ErrorCompilacion error : resultado.getErrores()) {
+            problemas.add(new ProblemsPanel.Problem(tipoError(error), error.getMensaje(), error.getLinea(), error.getColumna()));
+        }
+        outputPanel.getProblems().setProblems(problemas);
+        outputPanel.getSymbols().setRows(resultado.getSimbolos().toArray(new Object[0][]));
+        outputPanel.getTipos().setRows(resultado.getTipos().toArray(new Object[0][]));
+
+        if (resultado.hayErrores()) {
+            outputPanel.getLog().error("Compilación finalizada con " + resultado.getErrores().size() + " error(es).");
+            outputPanel.selectTab(0);
+            statusBar.setMessage("Compilación con errores: " + name);
+            return;
+        }
+        outputPanel.getLog().success("Análisis semántico completado.");
+        outputPanel.selectTab(2);
+        statusBar.setMessage("Análisis semántico completado: " + name);
+    }
+
+    private String tipoError(ErrorCompilacion error) {
+        return switch (error.getTipo()) {
+            case LEXICO -> "Léxico";
+            case SINTACTICO -> "Sintáctico";
+            case SEMANTICO -> "Semántico";
+        };
     }
 
     private void renamePath(Path path) {

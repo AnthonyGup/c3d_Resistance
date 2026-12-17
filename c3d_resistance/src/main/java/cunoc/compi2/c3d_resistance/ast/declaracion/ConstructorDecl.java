@@ -64,7 +64,7 @@ public class ConstructorDecl extends Nodo {
             ctx.reportar("El constructor debe tener el nombre de la clase '" + ctx.getClaseActual() + "'", getLinea(), getColumna());
             return TipoSemantico.de(Tipo.VOID);
         }
-        ctx.getTablaSimbolos().abrirAmbito();
+        ctx.getTablaSimbolos().abrirAmbito("constructor:" + nombre);
         for (Parametro parametro : parametros) {
             declararParametro(ctx, parametro);
         }

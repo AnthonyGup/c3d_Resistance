@@ -35,7 +35,7 @@ public class Asignacion extends Nodo {
             return TipoSemantico.de(Tipo.VOID);
         }
         if (tipoObjetivo != null && tipoValor != null) {
-            if (!CompatibilidadTipos.esAsignable(tipoObjetivo, tipoValor)) {
+            if (!CompatibilidadTipos.esAsignable(tipoObjetivo, tipoValor, ctx.getTablaTipos())) {
                 ctx.reportar("No se puede asignar: " + tipoValor.getTipo() + " a " + tipoObjetivo.getTipo(), getLinea(), getColumna());
             }
         }

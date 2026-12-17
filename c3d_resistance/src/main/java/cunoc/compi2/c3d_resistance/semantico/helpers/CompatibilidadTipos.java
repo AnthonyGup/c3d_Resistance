@@ -1,6 +1,7 @@
 package cunoc.compi2.c3d_resistance.semantico.helpers;
 
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.semantico.TablaTipos;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 
 public class CompatibilidadTipos {
@@ -26,6 +27,10 @@ public class CompatibilidadTipos {
     }
 
     public static boolean esAsignable(TipoSemantico destino, TipoSemantico valor) {
+        return esAsignable(destino, valor, null);
+    }
+
+    public static boolean esAsignable(TipoSemantico destino, TipoSemantico valor, TablaTipos tablaTipos) {
         if (destino == null || valor == null) {
             return false;
         }
@@ -34,7 +39,10 @@ public class CompatibilidadTipos {
                 if (destino.getNombreTipo() == null || valor.getNombreTipo() == null) {
                     return true;
                 }
-                return destino.getNombreTipo().equals(valor.getNombreTipo());
+                if (destino.getNombreTipo().equals(valor.getNombreTipo())) {
+                    return true;
+                }
+                return tablaTipos != null && tablaTipos.esSubtipo(valor.getNombreTipo(), destino.getNombreTipo());
             }
             return destino.getDimensiones() == valor.getDimensiones();
         }
