@@ -67,6 +67,9 @@ public class Metodo extends Nodo {
     }
 
     public FirmaFuncion crearFirma(ContextoSemantico ctx, String clase) {
+        if (ctx.esNombreReservado(nombre)) {
+            ctx.reportar("El nombre '" + nombre + "' es reservado", getLinea(), getColumna());
+        }
         TipoSemantico retorno = obtenerTipoRetorno(ctx);
         List<TipoSemantico> tiposParametros = new ArrayList<>();
         List<Boolean> porReferencia = new ArrayList<>();

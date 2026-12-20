@@ -40,12 +40,17 @@ import org.antlr.v4.runtime.CommonTokenStream;
 
 public class ServicioCompilacion {
 
+    private Path baseCompilacion;
+
     public ResultadoCompilacion compilar(Path archivo, String codigo) {
         GestorErrores gestorErrores = new GestorErrores();
         ContextoSemantico contexto = new ContextoSemantico();
         Set<Path> visitados = new HashSet<>();
+        this.baseCompilacion = null;
         if (archivo != null) {
-            visitados.add(archivo.toAbsolutePath().normalize());
+            Path normalizado = archivo.toAbsolutePath().normalize();
+            visitados.add(normalizado);
+            this.baseCompilacion = normalizado.getParent();
         }
 
         Programa programa = parsearArchivo(archivo, codigo, gestorErrores);
@@ -54,7 +59,7 @@ public class ServicioCompilacion {
         }
 
         analizarImports(programa, archivo, contexto, gestorErrores, visitados);
-        programa.analizar(contexto);
+        analizarPrograma(programa, archivo, contexto);
         return construirResultado(gestorErrores, contexto);
     }
 
@@ -69,7 +74,7 @@ public class ServicioCompilacion {
             if (ruta == null) {
                 gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
                         "No se encontro el archivo importado: " + importacion.getRuta(),
-                        importacion.getLinea(), importacion.getColumna()));
+                        importacion.getLinea(), importacion.getColumna(), nombreArchivo(archivoActual)));
                 continue;
             }
             Path canonica = ruta.toAbsolutePath().normalize();
@@ -81,33 +86,52 @@ public class ServicioCompilacion {
                 continue;
             }
             analizarImports(importado, canonica, contexto, gestorErrores, visitados);
-            importado.analizar(contexto);
+            analizarPrograma(importado, canonica, contexto);
         }
     }
 
-    private Path    resolverRuta(Path base, String rutaImportada) {
-        int punto = rutaImportada.lastIndexOf('.');
-        if (punto <= 0) {
+    private Path resolverRuta(Path base, String rutaImportada) {
+        try {
+            if (rutaImportada == null || rutaImportada.isBlank() || rutaImportada.endsWith(".*")) {
+                return null;
+            }
+            String extension = obtenerExtension(rutaImportada);
+            List<String> relativas = new ArrayList<>();
+            if (extension.equals("pig") || extension.equals("y") || extension.equals("z")) {
+                int punto = rutaImportada.lastIndexOf('.');
+                String relativa = rutaImportada.substring(0, punto).replace('.', java.io.File.separatorChar)
+                        + rutaImportada.substring(punto);
+                relativas.add(relativa);
+            } else {
+                String baseRelativa = rutaImportada.replace('.', java.io.File.separatorChar);
+                relativas.add(baseRelativa + ".z");
+                relativas.add(baseRelativa + ".y");
+                relativas.add(baseRelativa + ".pig");
+            }
+            for (String relativa : relativas) {
+                Path candidata = Paths.get(relativa);
+                if (base != null) {
+                    Path actual = base;
+                    while (actual != null) {
+                        Path resuelta = actual.resolve(candidata);
+                        if (Files.isRegularFile(resuelta)) {
+                            return resuelta;
+                        }
+                        actual = actual.getParent();
+                    }
+                }
+                if (Files.isRegularFile(candidata)) {
+                    return candidata;
+                }
+            }
+            return null;
+        } catch (RuntimeException e) {
             return null;
         }
-        String relativa = rutaImportada.substring(0, punto).replace('.', java.io.File.separatorChar)
-                + rutaImportada.substring(punto);
-        Path candidata = Paths.get(relativa);
-        if (base != null) {
-            Path resuelta = base.resolve(candidata);
-            if (Files.isRegularFile(resuelta)) {
-                return resuelta;
-            }
-        }
-        if (Files.isRegularFile(candidata)) {
-            return candidata;
-        }
-        return null;
     }
-
     private Programa parsearArchivo(Path archivo, String codigo, GestorErrores gestorErrores) {
         try {
-            String nombre = archivo == null ? "archivo.pig" : archivo.getFileName().toString();
+            String nombre = nombreArchivo(archivo);
             String fuente = codigo;
             if (fuente == null) {
                 fuente = Files.readString(archivo, StandardCharsets.UTF_8);
@@ -123,23 +147,54 @@ public class ServicioCompilacion {
                 programa = parsearZetariano(fuente, gestorArchivo);
             } else {
                 gestorArchivo.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
-                        "Extension no soportada: " + extension, 1, 1));
+                        "Extension no soportada: " + extension, 1, 1, nombre));
             }
             for (ErrorCompilacion error : gestorArchivo.getErrores()) {
-                gestorErrores.agregar(error);
+                gestorErrores.agregar(conArchivo(error, nombre));
             }
             return programa;
         } catch (IOException e) {
             gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
-                    "No se pudo leer el archivo: " + e.getMessage(), 1, 1));
+                    "No se pudo leer el archivo: " + e.getMessage(), 1, 1, nombreArchivo(archivo)));
             return null;
         }
+    }
+
+    private void analizarPrograma(Programa programa, Path archivo, ContextoSemantico contexto) {
+        String anterior = contexto.getArchivoActual();
+        contexto.setArchivoActual(nombreArchivo(archivo));
+        programa.analizar(contexto);
+        contexto.setArchivoActual(anterior);
+    }
+
+    private String nombreArchivo(Path archivo) {
+        if (archivo == null) {
+            return "archivo.pig";
+        }
+        Path normalizado = archivo.toAbsolutePath().normalize();
+        if (baseCompilacion != null) {
+            try {
+                if (normalizado.startsWith(baseCompilacion)) {
+                    return baseCompilacion.relativize(normalizado).toString().replace('\\', '/');
+                }
+            } catch (RuntimeException e) {
+                return normalizado.getFileName().toString();
+            }
+        }
+        return normalizado.getFileName().toString();
+    }
+
+    private ErrorCompilacion conArchivo(ErrorCompilacion error, String archivo) {
+        if (error.getArchivo() != null && !"-".equals(error.getArchivo())) {
+            return error;
+        }
+        return new ErrorCompilacion(error.getTipo(), error.getMensaje(), error.getLinea(), error.getColumna(), archivo);
     }
 
     private ResultadoCompilacion construirResultado(GestorErrores gestorErrores, ContextoSemantico contexto) {
         List<ErrorCompilacion> errores = new ArrayList<>(gestorErrores.getErrores());
         for (ErrorSemantico error : contexto.getErrores()) {
-            errores.add(new ErrorCompilacion(TipoError.SEMANTICO, error.getMensaje(), error.getLinea(), error.getColumna()));
+            errores.add(new ErrorCompilacion(TipoError.SEMANTICO, error.getMensaje(), error.getLinea(), error.getColumna(), error.getArchivo()));
         }
         return new ResultadoCompilacion(errores, construirFilasSimbolos(contexto), construirFilasTipos(contexto));
     }

@@ -58,6 +58,9 @@ public class Binaria extends Nodo {
                 ctx.reportar("El operador '" + operador + "' requiere operandos numericos", getLinea(), getColumna());
                 return null;
             }
+            if (operador.equals("/")) {
+                return TipoSemantico.de(Tipo.DECIMALIS);
+            }
             if (tipoIzquierda.getTipo() == Tipo.DECIMALIS || tipoDerecha.getTipo() == Tipo.DECIMALIS) {
                 return TipoSemantico.de(Tipo.DECIMALIS);
             }

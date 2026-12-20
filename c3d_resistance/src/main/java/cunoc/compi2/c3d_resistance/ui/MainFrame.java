@@ -387,24 +387,35 @@ public final class MainFrame extends JFrame {
         outputPanel.getCViewer().setContent("");
         outputPanel.getRiscvViewer().setContent("");
 
-        ResultadoCompilacion resultado = servicioCompilacion.compilar(editor.getFile(), editor.getText());
-        List<ProblemsPanel.Problem> problemas = new ArrayList<>();
-        for (ErrorCompilacion error : resultado.getErrores()) {
-            problemas.add(new ProblemsPanel.Problem(tipoError(error), error.getMensaje(), error.getLinea(), error.getColumna()));
-        }
-        outputPanel.getProblems().setProblems(problemas);
-        outputPanel.getSymbols().setRows(resultado.getSimbolos().toArray(new Object[0][]));
-        outputPanel.getTipos().setRows(resultado.getTipos().toArray(new Object[0][]));
+        try {
+            ResultadoCompilacion resultado = servicioCompilacion.compilar(editor.getFile(), editor.getText());
+            List<ProblemsPanel.Problem> problemas = new ArrayList<>();
+            for (ErrorCompilacion error : resultado.getErrores()) {
+                problemas.add(new ProblemsPanel.Problem(tipoError(error), error.getArchivo(), error.getMensaje(), error.getLinea(), error.getColumna()));
+            }
+            outputPanel.getProblems().setProblems(problemas);
+            outputPanel.getSymbols().setRows(resultado.getSimbolos().toArray(new Object[0][]));
+            outputPanel.getTipos().setRows(resultado.getTipos().toArray(new Object[0][]));
 
-        if (resultado.hayErrores()) {
-            outputPanel.getLog().error("Compilación finalizada con " + resultado.getErrores().size() + " error(es).");
+            if (resultado.hayErrores()) {
+                outputPanel.getLog().error("Compilacion finalizada con " + resultado.getErrores().size() + " error(es).");
+                outputPanel.selectTab(0);
+                statusBar.setMessage("Compilacion con errores: " + name);
+                return;
+            }
+            outputPanel.getLog().success("Analisis semantico completado.");
+            outputPanel.selectTab(2);
+            statusBar.setMessage("Analisis semantico completado: " + name);
+        } catch (RuntimeException ex) {
+            String mensaje = ex.getMessage();
+            if (mensaje == null || mensaje.isBlank()) {
+                mensaje = ex.getClass().getSimpleName();
+            }
+            outputPanel.getLog().error("Error interno al compilar: " + mensaje);
+            outputPanel.getProblems().setProblems(List.of(new ProblemsPanel.Problem("Compilación", name, mensaje, 0, 0)));
             outputPanel.selectTab(0);
-            statusBar.setMessage("Compilación con errores: " + name);
-            return;
+            statusBar.setMessage("Error interno al compilar: " + name);
         }
-        outputPanel.getLog().success("Análisis semántico completado.");
-        outputPanel.selectTab(2);
-        statusBar.setMessage("Análisis semántico completado: " + name);
     }
 
     private String tipoError(ErrorCompilacion error) {

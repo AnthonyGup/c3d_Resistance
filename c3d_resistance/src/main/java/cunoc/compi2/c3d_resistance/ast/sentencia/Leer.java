@@ -21,6 +21,9 @@ public class Leer extends Nodo {
 
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
+        if (objetivo == null) {
+            return TipoSemantico.de(Tipo.TEXTUM);
+        }
         TipoSemantico tipoObjetivo = objetivo.analizar(ctx);
         if (!objetivo.esLValue()) {
             ctx.reportar("La sentencia 'leer' requiere una variable asignable", getLinea(), getColumna());

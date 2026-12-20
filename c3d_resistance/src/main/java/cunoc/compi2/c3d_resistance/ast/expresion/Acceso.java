@@ -80,6 +80,16 @@ public class Acceso extends Nodo {
                 }
             } else if (esBaseLlamada()) {
                 llamadaLibre = true;
+            } else if (ctx.getClaseActual() != null) {
+                TipoSemantico implicito = resolverCampoImplicito(ctx, nombre);
+                if (implicito != null) {
+                    actual = implicito;
+                } else if (esBaseLlamada()) {
+                    llamadaLibre = true;
+                } else {
+                    ctx.reportar("La variable '" + nombre + "' no ha sido declarada", getLinea(), getColumna());
+                    return null;
+                }
             } else {
                 ctx.reportar("La variable '" + nombre + "' no ha sido declarada", getLinea(), getColumna());
                 return null;
@@ -102,6 +112,19 @@ public class Acceso extends Nodo {
                 continue;
             }
             if (sufijo.getTipo() == SufijoAcceso.TipoSufijo.LLAMADA) {
+                if (nombre.equals("this")) {
+                    analizarArgumentos(sufijo.getArgumentos(), ctx);
+                    ctx.reportar("No se puede invocar 'this' como constructor", getLinea(), getColumna());
+                    actual = null;
+                    indiceSufijo = indiceSufijo + 1;
+                    continue;
+                }
+                if (nombre.equals("super") && indiceSufijo == 0) {
+                    List<TipoSemantico> tiposArgumentos = analizarArgumentos(sufijo.getArgumentos(), ctx);
+                    actual = analizarSuperConstructor(actual, tiposArgumentos, ctx);
+                    indiceSufijo = indiceSufijo + 1;
+                    continue;
+                }
                 analizarArgumentos(sufijo.getArgumentos(), ctx);
                 ctx.reportar("La expresion no es invocable", getLinea(), getColumna());
                 actual = null;
@@ -207,6 +230,35 @@ public class Acceso extends Nodo {
             return null;
         }
         return firma.getRetorno();
+    }
+
+    private TipoSemantico analizarSuperConstructor(TipoSemantico actual, List<TipoSemantico> tiposArgumentos, ContextoSemantico ctx) {
+        if (actual == null || actual.getNombreTipo() == null) {
+            return null;
+        }
+        if (!ctx.estaEnConstructor()) {
+            ctx.reportar("La llamada a 'super(...)' solo puede usarse dentro de un constructor", getLinea(), getColumna());
+            return null;
+        }
+        if (ctx.yaLlamoSuperConstructor()) {
+            ctx.reportar("La llamada a 'super(...)' debe ser la primera sentencia del constructor", getLinea(), getColumna());
+            return null;
+        }
+        List<FirmaFuncion> candidatos = ctx.getTablaTipos().buscarConstructores(actual.getNombreTipo());
+        FirmaFuncion firma = resolverLlamada(candidatos, tiposArgumentos, ctx, "el constructor de '" + actual.getNombreTipo() + "'");
+        if (firma == null) {
+            return null;
+        }
+        ctx.marcarSuperConstructor();
+        return TipoSemantico.de(Tipo.VOID);
+    }
+
+    private TipoSemantico resolverCampoImplicito(ContextoSemantico ctx, String nombreCampo) {
+        TipoSemantico tipoThis = resolverThis(ctx);
+        if (tipoThis == null) {
+            return null;
+        }
+        return ctx.getTablaTipos().buscarCampo(tipoThis, nombreCampo);
     }
 
     private List<TipoSemantico> analizarArgumentos(List<Nodo> argumentos, ContextoSemantico ctx) {

@@ -15,6 +15,9 @@ public class ContextoSemantico {
     private boolean retornoVisto;
     private TipoSemantico tipoRetornoActual;
     private String claseActual;
+    private String archivoActual;
+    private boolean enConstructor;
+    private boolean superConstructorLlamado;
 
     public ContextoSemantico() {
         this.errores = new ArrayList<>();
@@ -26,11 +29,22 @@ public class ContextoSemantico {
         this.retornoVisto = false;
         this.tipoRetornoActual = null;
         this.claseActual = null;
+        this.archivoActual = "-";
+        this.enConstructor = false;
+        this.superConstructorLlamado = false;
     }
 
     public void reportar(String mensaje, int linea, int columna) {
-        ErrorSemantico error = new ErrorSemantico(mensaje, linea, columna);
+        ErrorSemantico error = new ErrorSemantico(mensaje, linea, columna, archivoActual);
         errores.add(error);
+    }
+
+    public String getArchivoActual() {
+        return archivoActual;
+    }
+
+    public void setArchivoActual(String archivoActual) {
+        this.archivoActual = archivoActual == null ? "-" : archivoActual;
     }
 
     public boolean hayErrores() {
@@ -84,7 +98,44 @@ public class ContextoSemantico {
         if (profundidadFuncion == 0) {
             tipoRetornoActual = null;
             retornoVisto = false;
+            enConstructor = false;
+            superConstructorLlamado = false;
         }
+    }
+
+    public void entrarConstructor() {
+        entrarFuncion(TipoSemantico.de(Tipo.VOID));
+        enConstructor = true;
+        superConstructorLlamado = false;
+    }
+
+    public void salirConstructor() {
+        salirFuncion();
+        enConstructor = false;
+        superConstructorLlamado = false;
+    }
+
+    public boolean estaEnConstructor() {
+        return enConstructor;
+    }
+
+    public boolean yaLlamoSuperConstructor() {
+        return superConstructorLlamado;
+    }
+
+    public void marcarSuperConstructor() {
+        superConstructorLlamado = true;
+    }
+
+    public boolean esNombreReservado(String nombre) {
+        if (nombre == null) {
+            return false;
+        }
+        return nombre.equals("imprimir")
+                || nombre.equals("leer")
+                || nombre.equals("print")
+                || nombre.equals("println")
+                || nombre.equals("readln");
     }
 
     public boolean estaEnFuncion() {

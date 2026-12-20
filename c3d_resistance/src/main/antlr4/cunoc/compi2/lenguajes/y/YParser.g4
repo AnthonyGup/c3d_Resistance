@@ -68,8 +68,18 @@ sentencia
     | mientrasCiclo
     | hacerMientrasCiclo
     | retornoSentencia
+    | imprimirSentencia
+    | leerSentencia
     | ROMPER NEWLINE?
     | CONTINUAR NEWLINE?
+    ;
+
+imprimirSentencia
+    : IMPRIMIR PAREN_IZQ expresion PAREN_DER NEWLINE?
+    ;
+
+leerSentencia
+    : LEER PAREN_IZQ PAREN_DER NEWLINE?
     ;
 
 declaracionVariable
@@ -114,6 +124,7 @@ seleccion
 
 casoBloque
     : CASO expresion DOS_PUNTOS NEWLINE INDENT sentencia+ DEDENT
+    | SIEMPRE DOS_PUNTOS NEWLINE INDENT sentencia+ DEDENT
     ;
 
 // ================================== CICLOS ===============================
@@ -202,6 +213,7 @@ factor
     | CARACTER
     | VERDADERO
     | FALSO
+    | LEER PAREN_IZQ PAREN_DER
     | accesoVariable
     | literal
     | PAREN_IZQ expresion PAREN_DER

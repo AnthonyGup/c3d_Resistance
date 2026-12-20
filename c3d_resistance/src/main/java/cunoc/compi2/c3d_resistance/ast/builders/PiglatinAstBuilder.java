@@ -8,6 +8,7 @@ import cunoc.compi2.c3d_resistance.ast.expresion.Binaria;
 import cunoc.compi2.c3d_resistance.ast.expresion.Literal;
 import cunoc.compi2.c3d_resistance.ast.expresion.NuevoObjeto;
 import cunoc.compi2.c3d_resistance.ast.expresion.SufijoAcceso;
+import cunoc.compi2.c3d_resistance.ast.expresion.Ternario;
 import cunoc.compi2.c3d_resistance.ast.expresion.Unaria;
 import cunoc.compi2.c3d_resistance.ast.programa.Bloque;
 import cunoc.compi2.c3d_resistance.ast.programa.Programa;
@@ -156,8 +157,14 @@ public class PiglatinAstBuilder extends PiglatinBaseVisitor<Nodo> {
 
     @Override
     public Nodo visitSentencia(PiglatinParser.SentenciaContext ctx) {
+        if (ctx.declaracion() != null) {
+            return visit(ctx.declaracion());
+        }
         if (ctx.asignacion() != null) {
             return visit(ctx.asignacion());
+        }
+        if (ctx.asignacionCompuesta() != null) {
+            return visit(ctx.asignacionCompuesta());
         }
         if (ctx.incremento() != null) {
             return visit(ctx.incremento());
@@ -192,6 +199,18 @@ public class PiglatinAstBuilder extends PiglatinBaseVisitor<Nodo> {
         Nodo valor = visit(ctx.expresion());
         int linea = obtenerLinea(ctx);
         int columna = obtenerColumna(ctx);
+        return new Asignacion(objetivo, valor, linea, columna);
+    }
+
+    @Override
+    public Nodo visitAsignacionCompuesta(PiglatinParser.AsignacionCompuestaContext ctx) {
+        Acceso objetivo = (Acceso) visit(ctx.accesoVariable());
+        Acceso lectura = (Acceso) visit(ctx.accesoVariable());
+        Nodo valorDerecha = visit(ctx.expresion());
+        String operador = obtenerOperadorCompuesto(ctx);
+        int linea = obtenerLinea(ctx);
+        int columna = obtenerColumna(ctx);
+        Nodo valor = new Binaria(lectura, operador, valorDerecha, linea, columna);
         return new Asignacion(objetivo, valor, linea, columna);
     }
 
@@ -357,7 +376,15 @@ public class PiglatinAstBuilder extends PiglatinBaseVisitor<Nodo> {
 
     @Override
     public Nodo visitExpresion(PiglatinParser.ExpresionContext ctx) {
-        return visit(ctx.expresionOr());
+        Nodo base = visit(ctx.expresionOr());
+        if (ctx.INTERROGACION() == null) {
+            return base;
+        }
+        Nodo verdadero = visit(ctx.expresion(0));
+        Nodo falso = visit(ctx.expresion(1));
+        int linea = obtenerLinea(ctx);
+        int columna = obtenerColumna(ctx);
+        return new Ternario(base, verdadero, falso, linea, columna);
     }
 
     @Override
@@ -445,6 +472,10 @@ public class PiglatinAstBuilder extends PiglatinBaseVisitor<Nodo> {
         if (ctx.NON() != null) {
             Nodo expresion = visit(ctx.expresionUnaria());
             return new Unaria("non", expresion, linea, columna);
+        }
+        if (ctx.NEGACION() != null) {
+            Nodo expresion = visit(ctx.expresionUnaria());
+            return new Unaria("!", expresion, linea, columna);
         }
         if (ctx.MENOS() != null) {
             Nodo expresion = visit(ctx.expresionUnaria());
@@ -535,6 +566,16 @@ public class PiglatinAstBuilder extends PiglatinBaseVisitor<Nodo> {
             valores.add(nodoExpresion);
         }
         return valores;
+    }
+
+    private String obtenerOperadorCompuesto(PiglatinParser.AsignacionCompuestaContext ctx) {
+        if (ctx.MAS_ASIGNA() != null) {
+            return "+";
+        }
+        if (ctx.MENOS_ASIGNA() != null) {
+            return "-";
+        }
+        return "*";
     }
 
     private int obtenerLinea(ParserRuleContext ctx) {

@@ -51,7 +51,7 @@ public final class ProblemsPanel extends JPanel {
     public ProblemsPanel(BiConsumer<Integer, Integer> onNavigate) {
         super(new BorderLayout());
         this.onNavigate = onNavigate;
-        model = new DefaultTableModel(new Object[]{"Tipo", "Descripción", "Línea", "Columna"}, 0) {
+        model = new DefaultTableModel(new Object[]{"Tipo", "Archivo", "Descripción", "Línea", "Columna"}, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
                 return false;
@@ -66,10 +66,11 @@ public final class ProblemsPanel extends JPanel {
         table.setIntercellSpacing(new Dimension(0, 0));
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.getTableHeader().setReorderingAllowed(false);
-        table.getColumnModel().getColumn(0).setPreferredWidth(110);
-        table.getColumnModel().getColumn(1).setPreferredWidth(540);
-        table.getColumnModel().getColumn(2).setPreferredWidth(70);
-        table.getColumnModel().getColumn(3).setPreferredWidth(80);
+        table.getColumnModel().getColumn(0).setPreferredWidth(100);
+        table.getColumnModel().getColumn(1).setPreferredWidth(160);
+        table.getColumnModel().getColumn(2).setPreferredWidth(460);
+        table.getColumnModel().getColumn(3).setPreferredWidth(70);
+        table.getColumnModel().getColumn(4).setPreferredWidth(70);
         table.getColumnModel().getColumn(0).setCellRenderer(new TypeRenderer());
 
         searchField = new JTextField(22);
@@ -143,16 +144,16 @@ public final class ProblemsPanel extends JPanel {
     public void setProblems(List<Problem> problems) {
         model.setRowCount(0);
         for (Problem problem : problems) {
-            model.addRow(new Object[]{problem.type(), problem.description(), problem.line(), problem.column()});
+            model.addRow(new Object[]{problem.type(), problem.file(), problem.description(), problem.line(), problem.column()});
         }
         updateCount();
     }
 
     public void addDemoProblems() {
         setProblems(List.of(
-                new Problem("Sintáctico", "Se esperaba 'entonces' después de la condición.", 12, 18),
-                new Problem("Léxico", "Carácter no reconocido: '#'.", 7, 4),
-                new Problem("Semántico", "La variable 'contador' no ha sido declarada.", 21, 9)));
+                new Problem("Sintáctico", "demo.y", "Se esperaba 'entonces' después de la condición.", 12, 18),
+                new Problem("Léxico", "demo.y", "Carácter no reconocido: '#'.", 7, 4),
+                new Problem("Semántico", "demo.y", "La variable 'contador' no ha sido declarada.", 21, 9)));
     }
 
     public void clear() {
@@ -166,8 +167,8 @@ public final class ProblemsPanel extends JPanel {
             return;
         }
         int row = table.convertRowIndexToModel(viewRow);
-        int line = toInt(model.getValueAt(row, 2), 1);
-        int column = toInt(model.getValueAt(row, 3), 1);
+        int line = toInt(model.getValueAt(row, 3), 1);
+        int column = toInt(model.getValueAt(row, 4), 1);
         if (onNavigate != null) {
             onNavigate.accept(line, column);
         }
@@ -202,7 +203,7 @@ public final class ProblemsPanel extends JPanel {
         }
     }
 
-    public record Problem(String type, String description, int line, int column) {
+    public record Problem(String type, String file, String description, int line, int column) {
     }
 
     private static final class TypeRenderer extends DefaultTableCellRenderer {

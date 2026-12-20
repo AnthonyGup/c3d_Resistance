@@ -19,7 +19,9 @@ import cunoc.compi2.c3d_resistance.ast.sentencia.Continuar;
 import cunoc.compi2.c3d_resistance.ast.sentencia.DeclaracionVariable;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Decremento;
 import cunoc.compi2.c3d_resistance.ast.sentencia.HacerMientras;
+import cunoc.compi2.c3d_resistance.ast.sentencia.Imprimir;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Incremento;
+import cunoc.compi2.c3d_resistance.ast.sentencia.Leer;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Mientras;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Para;
 import cunoc.compi2.c3d_resistance.ast.sentencia.RamaSi;
@@ -157,6 +159,12 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
         if (ctx.retornoSentencia() != null) {
             return visit(ctx.retornoSentencia());
         }
+        if (ctx.imprimirSentencia() != null) {
+            return visit(ctx.imprimirSentencia());
+        }
+        if (ctx.leerSentencia() != null) {
+            return visit(ctx.leerSentencia());
+        }
         if (ctx.ROMPER() != null) {
             int linea = obtenerLinea(ctx);
             int columna = obtenerColumna(ctx);
@@ -165,6 +173,22 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
         int linea = obtenerLinea(ctx);
         int columna = obtenerColumna(ctx);
         return new Continuar(linea, columna);
+    }
+
+    @Override
+    public Nodo visitImprimirSentencia(YParser.ImprimirSentenciaContext ctx) {
+        List<Nodo> expresiones = new ArrayList<>();
+        expresiones.add(visit(ctx.expresion()));
+        int linea = obtenerLinea(ctx);
+        int columna = obtenerColumna(ctx);
+        return new Imprimir(expresiones, linea, columna);
+    }
+
+    @Override
+    public Nodo visitLeerSentencia(YParser.LeerSentenciaContext ctx) {
+        int linea = obtenerLinea(ctx);
+        int columna = obtenerColumna(ctx);
+        return new Leer(null, linea, columna);
     }
 
     @Override
@@ -268,7 +292,10 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
 
     @Override
     public Caso visitCasoBloque(YParser.CasoBloqueContext ctx) {
-        Nodo valor = visit(ctx.expresion());
+        Nodo valor = null;
+        if (ctx.CASO() != null) {
+            valor = visit(ctx.expresion());
+        }
         Bloque bloque = construirBloque(ctx.sentencia(), ctx);
         int linea = obtenerLinea(ctx);
         int columna = obtenerColumna(ctx);
@@ -422,6 +449,9 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
         }
         if (ctx.FALSO() != null) {
             return new Literal(Tipo.BOOL, "false", linea, columna);
+        }
+        if (ctx.LEER() != null) {
+            return new Leer(null, linea, columna);
         }
         if (ctx.accesoVariable() != null) {
             return visit(ctx.accesoVariable());

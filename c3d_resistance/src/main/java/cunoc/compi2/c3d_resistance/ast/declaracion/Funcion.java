@@ -51,6 +51,10 @@ public class Funcion extends Nodo {
 
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
+        if (ctx.esNombreReservado(nombre)) {
+            ctx.reportar("El nombre '" + nombre + "' es reservado", getLinea(), getColumna());
+            return TipoSemantico.de(Tipo.VOID);
+        }
         TipoSemantico retorno = obtenerTipoRetorno(ctx);
         FirmaFuncion firma = crearFirma(ctx, retorno);
         if (ctx.getTablaTipos().registrarFuncion(firma) == null) {

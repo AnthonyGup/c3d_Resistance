@@ -68,6 +68,9 @@ public class Clase extends Nodo {
         }
         for (Metodo metodo : metodos) {
             FirmaFuncion firma = metodo.crearFirma(ctx, nombre);
+            if (ctx.esNombreReservado(metodo.getNombre())) {
+                continue;
+            }
             if (info.agregarMetodo(firma) == null) {
                 ctx.reportar("El metodo '" + metodo.getNombre() + "' ya esta declarado con la misma firma", metodo.getLinea(), metodo.getColumna());
             }
@@ -82,6 +85,7 @@ public class Clase extends Nodo {
                 ctx.reportar("El constructor ya esta declarado con la misma firma", constructor.getLinea(), constructor.getColumna());
             }
         }
+        validarConstructorPorDefecto(ctx);
         String claseAnterior = ctx.getClaseActual();
         ctx.setClaseActual(nombre);
         for (Atributo atributo : atributos) {
@@ -127,5 +131,48 @@ public class Clase extends Nodo {
             actual = info.getSuperclase();
         }
         return actual != null;
+    }
+
+    private void validarConstructorPorDefecto(ContextoSemantico ctx) {
+        if (!constructores.isEmpty()) {
+            return;
+        }
+        if (superclase == null) {
+            registrarConstructorPorDefecto(ctx);
+            return;
+        }
+        if (ctx.getTablaTipos().buscarClase(superclase) == null) {
+            return;
+        }
+        if (!tieneConstructorSinParametros(ctx, superclase)) {
+            ctx.reportar("La clase '" + nombre + "' debe definir un constructor porque la superclase '" + superclase + "' no tiene constructor sin parametros", getLinea(), getColumna());
+            return;
+        }
+        registrarConstructorPorDefecto(ctx);
+    }
+
+    private void registrarConstructorPorDefecto(ContextoSemantico ctx) {
+        InfoClase info = ctx.getTablaTipos().buscarClase(nombre);
+        if (info == null) {
+            return;
+        }
+        if (!info.buscarConstructores().isEmpty()) {
+            return;
+        }
+        FirmaFuncion firma = new FirmaFuncion(nombre, TipoSemantico.de(Tipo.VOID), List.of(), List.of(), cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo.CONSTRUCTOR, nombre);
+        info.agregarConstructor(firma);
+    }
+
+    private boolean tieneConstructorSinParametros(ContextoSemantico ctx, String nombreClase) {
+        List<FirmaFuncion> candidatos = ctx.getTablaTipos().buscarConstructores(nombreClase);
+        if (candidatos.isEmpty()) {
+            return true;
+        }
+        for (FirmaFuncion firma : candidatos) {
+            if (firma.getParametros().isEmpty()) {
+                return true;
+            }
+        }
+        return false;
     }
 }

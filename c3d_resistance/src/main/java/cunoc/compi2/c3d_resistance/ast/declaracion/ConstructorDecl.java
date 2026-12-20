@@ -68,11 +68,86 @@ public class ConstructorDecl extends Nodo {
         for (Parametro parametro : parametros) {
             declararParametro(ctx, parametro);
         }
-        ctx.entrarFuncion(TipoSemantico.de(Tipo.VOID));
+        ctx.entrarConstructor();
+        validarSuperConstructor(ctx);
         cuerpo.analizar(ctx);
-        ctx.salirFuncion();
+        ctx.salirConstructor();
         ctx.getTablaSimbolos().cerrarAmbito();
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    private void validarSuperConstructor(ContextoSemantico ctx) {
+        if (cuerpo.getSentencias().isEmpty()) {
+            validarSuperImplicito(ctx);
+            return;
+        }
+        Nodo primera = cuerpo.getSentencias().get(0);
+        if (primera instanceof cunoc.compi2.c3d_resistance.ast.sentencia.Llamada llamada) {
+            cunoc.compi2.c3d_resistance.ast.expresion.Acceso acceso = llamada.getAcceso();
+            if (acceso.getNombre().equals("super") && !acceso.getSufijos().isEmpty()
+                    && acceso.getSufijos().get(0).getTipo() == cunoc.compi2.c3d_resistance.ast.expresion.SufijoAcceso.TipoSufijo.LLAMADA) {
+                for (int i = 1; i < cuerpo.getSentencias().size(); i++) {
+                    if (contieneSuperConstructor(cuerpo.getSentencias().get(i))) {
+                        ctx.reportar("La llamada a 'super(...)' debe ser la primera sentencia del constructor", getLinea(), getColumna());
+                        return;
+                    }
+                }
+                return;
+            }
+        }
+        for (int i = 1; i < cuerpo.getSentencias().size(); i++) {
+            if (contieneSuperConstructor(cuerpo.getSentencias().get(i))) {
+                ctx.reportar("La llamada a 'super(...)' debe ser la primera sentencia del constructor", getLinea(), getColumna());
+                return;
+            }
+        }
+        validarSuperImplicito(ctx);
+    }
+
+    private void validarSuperImplicito(ContextoSemantico ctx) {
+        String claseActual = ctx.getClaseActual();
+        if (claseActual == null) {
+            return;
+        }
+        cunoc.compi2.c3d_resistance.semantico.InfoClase info = ctx.getTablaTipos().buscarClase(claseActual);
+        if (info == null) {
+            return;
+        }
+        String superclase = info.getSuperclase();
+        if (superclase == null) {
+            return;
+        }
+        if (ctx.getTablaTipos().buscarClase(superclase) == null) {
+            return;
+        }
+        java.util.List<cunoc.compi2.c3d_resistance.semantico.FirmaFuncion> candidatos = ctx.getTablaTipos().buscarConstructores(superclase);
+        if (candidatos.isEmpty()) {
+            return;
+        }
+        for (cunoc.compi2.c3d_resistance.semantico.FirmaFuncion firma : candidatos) {
+            if (firma.getParametros().isEmpty()) {
+                return;
+            }
+        }
+        ctx.reportar("La superclase '" + superclase + "' no tiene constructor sin parametros; debe invocar 'super(...)' explicitamente", getLinea(), getColumna());
+    }
+
+    private boolean contieneSuperConstructor(Nodo nodo) {
+        if (nodo instanceof cunoc.compi2.c3d_resistance.ast.sentencia.Llamada llamada) {
+            cunoc.compi2.c3d_resistance.ast.expresion.Acceso acceso = llamada.getAcceso();
+            if (acceso.getNombre().equals("super") && !acceso.getSufijos().isEmpty()
+                    && acceso.getSufijos().get(0).getTipo() == cunoc.compi2.c3d_resistance.ast.expresion.SufijoAcceso.TipoSufijo.LLAMADA) {
+                return true;
+            }
+        }
+        if (nodo instanceof cunoc.compi2.c3d_resistance.ast.programa.Bloque bloque) {
+            for (Nodo sentencia : bloque.getSentencias()) {
+                if (contieneSuperConstructor(sentencia)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     private void declararParametro(ContextoSemantico ctx, Parametro parametro) {

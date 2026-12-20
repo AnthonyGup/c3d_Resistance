@@ -67,7 +67,9 @@ argumentos
 // ====== SENTENCIAS ========================
 
 sentencia
-    : asignacion
+    : declaracion
+    | asignacion
+    | asignacionCompuesta
     | incremento
     | decremento
     | condicional
@@ -81,6 +83,10 @@ sentencia
 
 asignacion
     : accesoVariable ASIGNACION expresion PUNTO_COMA
+    ;
+
+asignacionCompuesta
+    : accesoVariable (MAS_ASIGNA | MENOS_ASIGNA | POR_ASIGNA) expresion PUNTO_COMA
     ;
 
 incremento
@@ -153,7 +159,7 @@ pasoCiclo
 // ========= EXPRESIONES =============
 
 expresion
-    : expresionOr
+    : expresionOr (INTERROGACION expresion DOS_PUNTOS expresion)?
     ;
 
 expresionOr
@@ -181,7 +187,7 @@ expresionMultiplicativa
     ;
 
 expresionUnaria
-    : NON expresionUnaria
+    : (NON | NEGACION) expresionUnaria
     | MENOS expresionUnaria
     | factor
     ;
@@ -249,6 +255,9 @@ MENOR_IGUAL : '<=';
 MAYOR_IGUAL : '>=';
 INCREMENTO : '++';
 DECREMENTO : '--';
+MAS_ASIGNA : '+=';
+MENOS_ASIGNA : '-=';
+POR_ASIGNA : '*=';
 LEER : '<<';
 ESCRIBIR : '>>';
 MENOR : '<';
@@ -259,6 +268,8 @@ MENOS : '-';
 POR : '*';
 DIV : '/';
 MODULO : '%';
+NEGACION : '!';
+INTERROGACION : '?';
 
 PAREN_IZQ : '(';
 PAREN_DER : ')';
@@ -280,5 +291,5 @@ CARACTER        : '\'' ( '\\' . | ~['\\] ) '\'';
 IDENTIFICADOR   : [a-zA-Z_][a-zA-Z0-9_]*;
 
 COMENTARIO_LINEA  : '//' ~[\r\n]* -> channel(HIDDEN);
-COMENTARIO_BLOQUE : '##' .*? '##' -> channel(HIDDEN);
+COMENTARIO_BLOQUE : '/*' .*? '*/' -> channel(HIDDEN);
 WS                : [ \t\r\n]+ -> channel(HIDDEN);

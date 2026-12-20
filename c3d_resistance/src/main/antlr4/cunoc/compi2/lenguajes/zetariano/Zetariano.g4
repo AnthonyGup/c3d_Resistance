@@ -87,6 +87,8 @@ sentencia
     | incremento
     | decremento
     | llamada
+    | imprimirSentencia
+    | leerSentencia
     | condicional
     | seleccion
     | for
@@ -96,6 +98,14 @@ sentencia
     | BREAK PUNTO_COMA
     | CONTINUE PUNTO_COMA
     | bloque
+    ;
+
+imprimirSentencia
+    : (PRINT | PRINTLN) PAREN_IZQ expresion PAREN_DER PUNTO_COMA
+    ;
+
+leerSentencia
+    : READLN PAREN_IZQ PAREN_DER PUNTO_COMA
     ;
 
 declaracionVariable
@@ -237,7 +247,6 @@ factor
     | NEW (tipoPrimitivo | IDENTIFICADOR) (CORCHETE_IZQ expresion CORCHETE_DER)+
     | accesoVariable INCREMENTO
     | accesoVariable DECREMENTO
-    | accesoVariable DECREMENTO
     | accesoVariable
     | literalArreglo
     | PAREN_IZQ expresion PAREN_DER
@@ -265,7 +274,7 @@ OVERRIDE : '@Override';
 VOID : 'void';
 NEW : 'new';
 NULL : 'null';
-TRUE : 'tre';
+TRUE : 'true';
 FALSE : 'false';
 IF : 'if';
 ELSE : 'else';
@@ -278,6 +287,9 @@ FOR : 'for';
 WHILE : 'while';
 DO : 'do';
 RETURN : 'return';
+PRINT : 'print';
+PRINTLN : 'println';
+READLN : 'readln';
 INT : 'int';
 DOUBLE : 'double';
 CHAR : 'char';

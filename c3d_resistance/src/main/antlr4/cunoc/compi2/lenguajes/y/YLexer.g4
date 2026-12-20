@@ -28,9 +28,9 @@ tokens { INDENT, DEDENT }
 
         Token next = super.nextToken();
 
-        if (next.getType() == PAREN_IZQ || next.getType() == CORCHETE_IZQ) {
+        if (next.getType() == PAREN_IZQ || next.getType() == CORCHETE_IZQ || next.getType() == LLAVE_IZQ) {
             opened++;
-        } else if ((next.getType() == PAREN_DER || next.getType() == CORCHETE_DER) && opened > 0) {
+        } else if ((next.getType() == PAREN_DER || next.getType() == CORCHETE_DER || next.getType() == LLAVE_DER) && opened > 0) {
             opened--;
         }
 
@@ -118,6 +118,8 @@ CONTINUAR       : 'continuar';
 PARA            : 'para';
 MIENTRAS        : 'mientras';
 HACER           : 'hacer';
+IMPRIMIR        : 'imprimir';
+LEER            : 'leer';
 ENTERO          : 'entero';
 FLOTANTE        : 'flotante';
 CADENA_TIPO     : 'cadena';

@@ -19,17 +19,19 @@ import cunoc.compi2.c3d_resistance.ast.expresion.Ternario;
 import cunoc.compi2.c3d_resistance.ast.expresion.Unaria;
 import cunoc.compi2.c3d_resistance.ast.programa.Bloque;
 import cunoc.compi2.c3d_resistance.ast.programa.Programa;
+import cunoc.compi2.c3d_resistance.ast.sentencia.Importacion;
+import cunoc.compi2.c3d_resistance.ast.sentencia.Paquete;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Asignacion;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Caso;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Continuar;
 import cunoc.compi2.c3d_resistance.ast.sentencia.DeclaracionVariable;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Decremento;
 import cunoc.compi2.c3d_resistance.ast.sentencia.HacerMientras;
-import cunoc.compi2.c3d_resistance.ast.sentencia.Importacion;
+import cunoc.compi2.c3d_resistance.ast.sentencia.Imprimir;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Incremento;
+import cunoc.compi2.c3d_resistance.ast.sentencia.Leer;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Llamada;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Mientras;
-import cunoc.compi2.c3d_resistance.ast.sentencia.Paquete;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Para;
 import cunoc.compi2.c3d_resistance.ast.sentencia.RamaSi;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Retorno;
@@ -200,6 +202,12 @@ public class ZetarianoAstBuilder extends ZetarianoBaseVisitor<Nodo> {
         if (ctx.llamada() != null) {
             return visit(ctx.llamada());
         }
+        if (ctx.imprimirSentencia() != null) {
+            return visit(ctx.imprimirSentencia());
+        }
+        if (ctx.leerSentencia() != null) {
+            return visit(ctx.leerSentencia());
+        }
         if (ctx.condicional() != null) {
             return visit(ctx.condicional());
         }
@@ -229,6 +237,22 @@ public class ZetarianoAstBuilder extends ZetarianoBaseVisitor<Nodo> {
             return new Continuar(linea, columna);
         }
         return visit(ctx.bloque());
+    }
+
+    @Override
+    public Nodo visitImprimirSentencia(ZetarianoParser.ImprimirSentenciaContext ctx) {
+        List<Nodo> expresiones = new ArrayList<>();
+        expresiones.add(visit(ctx.expresion()));
+        int linea = obtenerLinea(ctx);
+        int columna = obtenerColumna(ctx);
+        return new Imprimir(expresiones, linea, columna);
+    }
+
+    @Override
+    public Nodo visitLeerSentencia(ZetarianoParser.LeerSentenciaContext ctx) {
+        int linea = obtenerLinea(ctx);
+        int columna = obtenerColumna(ctx);
+        return new Leer(null, linea, columna);
     }
 
     @Override
