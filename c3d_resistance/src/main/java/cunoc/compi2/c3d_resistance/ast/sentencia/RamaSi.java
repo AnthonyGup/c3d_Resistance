@@ -3,6 +3,8 @@ package cunoc.compi2.c3d_resistance.ast.sentencia;
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.ast.programa.Bloque;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
@@ -40,5 +42,11 @@ public class RamaSi extends Nodo {
         }
         bloque.analizar(ctx);
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        bloque.generar(ctx);
+        return null;
     }
 }

@@ -1,8 +1,12 @@
 package cunoc.compi2.c3d_resistance.ast.expresion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
+import cunoc.compi2.c3d_resistance.semantico.InfoClase;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,11 +15,17 @@ public class NuevoObjeto extends Nodo {
 
     private final String nombreClase;
     private final List<Nodo> argumentos;
+    private int tamanoObjeto;
 
     public NuevoObjeto(String nombreClase, List<Nodo> argumentos, int linea, int columna) {
         super(linea, columna);
         this.nombreClase = nombreClase;
         this.argumentos = List.copyOf(argumentos);
+        this.tamanoObjeto = 1;
+    }
+
+    public int getTamanoObjeto() {
+        return tamanoObjeto;
     }
 
     public String getNombreClase() {
@@ -32,9 +42,14 @@ public class NuevoObjeto extends Nodo {
         for (Nodo argumento : argumentos) {
             tiposArgumentos.add(argumento.analizar(ctx));
         }
-        if (ctx.getTablaTipos().buscarClase(nombreClase) == null) {
+        InfoClase infoClase = ctx.getTablaTipos().buscarClase(nombreClase);
+        if (infoClase == null) {
             ctx.reportar("La clase '" + nombreClase + "' no existe", getLinea(), getColumna());
             return null;
+        }
+        tamanoObjeto = infoClase.getAtributos().size();
+        if (tamanoObjeto == 0) {
+            tamanoObjeto = 1;
         }
         List<FirmaFuncion> constructores = ctx.getTablaTipos().buscarConstructores(nombreClase);
         if (constructores.isEmpty()) {
@@ -52,6 +67,23 @@ public class NuevoObjeto extends Nodo {
             return null;
         }
         return TipoSemantico.struct(nombreClase);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        Operando objeto = ctx.nuevoTemporal();
+        ctx.emitir("=", ctx.heap(), null, objeto);
+        ctx.emitir("+", ctx.heap(), ctx.literal(String.valueOf(tamanoObjeto)), ctx.heap());
+        ctx.emitir("param", objeto, null, null);
+        for (Nodo argumento : argumentos) {
+            ResultadoC3D valor = argumento.generar(ctx);
+            if (valor != null && valor.getLugar() != null) {
+                ctx.emitir("param", valor.getLugar(), null, null);
+            }
+        }
+        int total = argumentos.size() + 1;
+        ctx.emitir("call", ctx.etiqueta(nombreClase + "_ctor"), ctx.literal(String.valueOf(total)), null);
+        return new ResultadoC3D(objeto, TipoSemantico.struct(nombreClase));
     }
 
     private FirmaFuncion resolverConstructor(List<FirmaFuncion> constructores, List<TipoSemantico> tiposArgumentos, ContextoSemantico ctx) {

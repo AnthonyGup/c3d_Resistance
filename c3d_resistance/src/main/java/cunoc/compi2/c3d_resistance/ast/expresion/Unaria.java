@@ -2,6 +2,9 @@ package cunoc.compi2.c3d_resistance.ast.expresion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
@@ -44,5 +47,27 @@ public class Unaria extends Nodo {
         }
         ctx.reportar("Operador unario no soportado '" + operador + "'", getLinea(), getColumna());
         return null;
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        ResultadoC3D valor = expresion.generar(ctx);
+        if (valor == null || valor.getLugar() == null) {
+            return null;
+        }
+        Operando temporal = ctx.nuevoTemporal();
+        String op = operador;
+        if (op.equalsIgnoreCase("non")) {
+            op = "!";
+        }
+        if (op.equals("-")) {
+            op = "uminus";
+        }
+        ctx.emitir(op, valor.getLugar(), null, temporal);
+        TipoSemantico tipo = valor.getTipo();
+        if (op.equals("!")) {
+            tipo = TipoSemantico.de(Tipo.BOOL);
+        }
+        return new ResultadoC3D(temporal, tipo);
     }
 }

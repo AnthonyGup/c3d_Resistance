@@ -2,6 +2,9 @@ package cunoc.compi2.c3d_resistance.ast.expresion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
@@ -89,5 +92,88 @@ public class Binaria extends Nodo {
         }
         ctx.reportar("Operador binario no soportado '" + operador + "'", getLinea(), getColumna());
         return null;
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        if (operador.equals("&&")) {
+            return generarAnd(ctx);
+        }
+        if (operador.equals("||")) {
+            return generarOr(ctx);
+        }
+        ResultadoC3D izq = izquierda.generar(ctx);
+        ResultadoC3D der = derecha.generar(ctx);
+        if (izq == null || izq.getLugar() == null) {
+            return null;
+        }
+        if (der == null || der.getLugar() == null) {
+            return null;
+        }
+        Operando temporal = ctx.nuevoTemporal();
+        ctx.emitir(operador, izq.getLugar(), der.getLugar(), temporal);
+        TipoSemantico tipo = tipoResultado(izq.getTipo(), der.getTipo());
+        return new ResultadoC3D(temporal, tipo);
+    }
+
+    private ResultadoC3D generarAnd(ContextoC3D ctx) {
+        ResultadoC3D izq = izquierda.generar(ctx);
+        if (izq == null || izq.getLugar() == null) {
+            return null;
+        }
+        Operando resultado = ctx.nuevoTemporal();
+        String etiquetaFalso = ctx.nuevaEtiqueta();
+        String etiquetaFin = ctx.nuevaEtiqueta();
+        ctx.emitir("if_false", izq.getLugar(), null, ctx.etiqueta(etiquetaFalso));
+        ResultadoC3D der = derecha.generar(ctx);
+        if (der == null || der.getLugar() == null) {
+            return null;
+        }
+        ctx.emitir("=", der.getLugar(), null, resultado);
+        ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaFin));
+        ctx.emitir("label", null, null, ctx.etiqueta(etiquetaFalso));
+        ctx.emitir("=", ctx.literal("0"), null, resultado);
+        ctx.emitir("label", null, null, ctx.etiqueta(etiquetaFin));
+        return new ResultadoC3D(resultado, TipoSemantico.de(Tipo.BOOL));
+    }
+
+    private ResultadoC3D generarOr(ContextoC3D ctx) {
+        ResultadoC3D izq = izquierda.generar(ctx);
+        if (izq == null || izq.getLugar() == null) {
+            return null;
+        }
+        Operando resultado = ctx.nuevoTemporal();
+        String etiquetaVerdadero = ctx.nuevaEtiqueta();
+        String etiquetaFin = ctx.nuevaEtiqueta();
+        ctx.emitir("if_true", izq.getLugar(), null, ctx.etiqueta(etiquetaVerdadero));
+        ResultadoC3D der = derecha.generar(ctx);
+        if (der == null || der.getLugar() == null) {
+            return null;
+        }
+        ctx.emitir("=", der.getLugar(), null, resultado);
+        ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaFin));
+        ctx.emitir("label", null, null, ctx.etiqueta(etiquetaVerdadero));
+        ctx.emitir("=", ctx.literal("1"), null, resultado);
+        ctx.emitir("label", null, null, ctx.etiqueta(etiquetaFin));
+        return new ResultadoC3D(resultado, TipoSemantico.de(Tipo.BOOL));
+    }
+
+    private TipoSemantico tipoResultado(TipoSemantico tipoIzquierda, TipoSemantico tipoDerecha) {
+        if (operador.equals("<") || operador.equals(">") || operador.equals("<=") || operador.equals(">=")
+                || operador.equals("==") || operador.equals("!=") || operador.equals("&&") || operador.equals("||")) {
+            return TipoSemantico.de(Tipo.BOOL);
+        }
+        if (operador.equals("/")) {
+            return TipoSemantico.de(Tipo.DECIMALIS);
+        }
+        if (tipoIzquierda != null && tipoDerecha != null) {
+            if (tipoIzquierda.getTipo() == Tipo.DECIMALIS || tipoDerecha.getTipo() == Tipo.DECIMALIS) {
+                return TipoSemantico.de(Tipo.DECIMALIS);
+            }
+        }
+        if (tipoIzquierda != null) {
+            return tipoIzquierda;
+        }
+        return tipoDerecha;
     }
 }

@@ -3,6 +3,8 @@ package cunoc.compi2.c3d_resistance.ast.declaracion;
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.ast.programa.Bloque;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
@@ -66,26 +68,14 @@ public class Metodo extends Nodo {
         return cuerpo;
     }
 
-    public FirmaFuncion crearFirma(ContextoSemantico ctx, String clase) {
-        if (ctx.esNombreReservado(nombre)) {
-            ctx.reportar("El nombre '" + nombre + "' es reservado", getLinea(), getColumna());
-        }
-        TipoSemantico retorno = obtenerTipoRetorno(ctx);
-        List<TipoSemantico> tiposParametros = new ArrayList<>();
-        List<Boolean> porReferencia = new ArrayList<>();
-        for (Parametro parametro : parametros) {
-            parametro.analizar(ctx);
-            tiposParametros.add(parametro.getTipoSemantico());
-            porReferencia.add(parametro.esPorReferencia());
-        }
-        return new FirmaFuncion(nombre, retorno, tiposParametros, porReferencia, CategoriaSimbolo.METODO, clase);
-    }
+
 
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
-        TipoSemantico retorno = new TipoSemantico(tipoRetorno, nombreTipoRetorno, dimensionesRetorno);
+        TipoSemantico retorno = obtenerTipoRetorno(ctx);
         ctx.getTablaSimbolos().abrirAmbito("metodo:" + nombre);
         for (Parametro parametro : parametros) {
+            parametro.analizar(ctx);
             declararParametro(ctx, parametro);
         }
         ctx.entrarFuncion(retorno);
@@ -96,6 +86,23 @@ public class Metodo extends Nodo {
         ctx.salirFuncion();
         ctx.getTablaSimbolos().cerrarAmbito();
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        String etiquetaMetodo = nombre;
+        if (ctx.getClaseActual() != null) {
+            etiquetaMetodo = ctx.getClaseActual() + "_" + nombre;
+        }
+        ctx.emitir("label", null, null, ctx.etiqueta(etiquetaMetodo));
+        ctx.entrarFuncion();
+        ctx.declararVariable("this", new TipoSemantico(Tipo.STRUCT, ctx.getClaseActual(), 0));
+        for (Parametro parametro : parametros) {
+            ctx.declararVariable(parametro.getNombre(), new TipoSemantico(parametro.getTipo(), parametro.getNombreTipo(), parametro.esArreglo() ? 1 : 0));
+        }
+        cuerpo.generar(ctx);
+        ctx.salirFuncion();
+        return null;
     }
 
     private TipoSemantico obtenerTipoRetorno(ContextoSemantico ctx) {

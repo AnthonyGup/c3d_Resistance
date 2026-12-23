@@ -2,6 +2,9 @@ package cunoc.compi2.c3d_resistance.ast.expresion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
@@ -86,5 +89,32 @@ public class ArregloLiteral extends Nodo {
 
     public List<Nodo> getValores() {
         return valores;
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        Operando base = ctx.nuevoTemporal();
+        Operando heap = ctx.heap();
+        ctx.emitir("=", heap, null, base);
+        ctx.emitir("+", heap, ctx.literal(String.valueOf(valores.size())), heap);
+        TipoSemantico tipoElemento = null;
+        for (int i = 0; i < valores.size(); i++) {
+            Nodo valorNodo = valores.get(i);
+            ResultadoC3D valor = valorNodo.generar(ctx);
+            if (valor == null || valor.getLugar() == null) {
+                continue;
+            }
+            if (tipoElemento == null) {
+                tipoElemento = valor.getTipo();
+            }
+            Operando indice = ctx.nuevoTemporal();
+            ctx.emitir("+", base, ctx.literal(String.valueOf(i)), indice);
+            ctx.emitir("[]=", valor.getLugar(), indice, base);
+        }
+        TipoSemantico tipoArreglo = null;
+        if (tipoElemento != null) {
+            tipoArreglo = TipoSemantico.arreglo(tipoElemento.getTipo(), tipoElemento.getNombreTipo(), tipoElemento.getDimensiones() + 1);
+        }
+        return new ResultadoC3D(base, tipoArreglo);
     }
 }

@@ -1,0 +1,14 @@
+public class PruebaB6 {
+    public void main() {
+        int[] nums = {10, 20, 30};
+        println(nums[1]);
+        nums[1] = 99;
+        println(nums[1]);
+
+        int[] otros = new int[2];
+        otros[0] = 7;
+        otros[1] = otros[0] + 5;
+        println(otros[0]);
+        println(otros[1]);
+    }
+}

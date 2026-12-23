@@ -2,6 +2,8 @@ package cunoc.compi2.c3d_resistance.ast.declaracion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
 import cunoc.compi2.c3d_resistance.semantico.InfoClase;
@@ -55,36 +57,7 @@ public class Clase extends Nodo {
 
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
-        InfoClase info = new InfoClase(nombre, superclase);
-        if (!ctx.getTablaTipos().registrarClase(info)) {
-            ctx.reportar("La clase '" + nombre + "' ya esta declarada", getLinea(), getColumna());
-            return TipoSemantico.de(Tipo.VOID);
-        }
         validarSuperclase(ctx);
-        for (Atributo atributo : atributos) {
-            if (!info.agregarAtributo(atributo.getNombre(), atributo.getTipoSemantico())) {
-                ctx.reportar("El atributo '" + atributo.getNombre() + "' ya existe en la clase '" + nombre + "'", getLinea(), getColumna());
-            }
-        }
-        for (Metodo metodo : metodos) {
-            FirmaFuncion firma = metodo.crearFirma(ctx, nombre);
-            if (ctx.esNombreReservado(metodo.getNombre())) {
-                continue;
-            }
-            if (info.agregarMetodo(firma) == null) {
-                ctx.reportar("El metodo '" + metodo.getNombre() + "' ya esta declarado con la misma firma", metodo.getLinea(), metodo.getColumna());
-            }
-        }
-        for (ConstructorDecl constructor : constructores) {
-            if (!constructor.getNombre().equals(nombre)) {
-                ctx.reportar("El constructor debe tener el nombre de la clase '" + nombre + "'", constructor.getLinea(), constructor.getColumna());
-                continue;
-            }
-            FirmaFuncion firma = constructor.crearFirma(ctx, nombre);
-            if (info.agregarConstructor(firma) == null) {
-                ctx.reportar("El constructor ya esta declarado con la misma firma", constructor.getLinea(), constructor.getColumna());
-            }
-        }
         validarConstructorPorDefecto(ctx);
         String claseAnterior = ctx.getClaseActual();
         ctx.setClaseActual(nombre);
@@ -96,12 +69,26 @@ public class Clase extends Nodo {
         }
         for (ConstructorDecl constructor : constructores) {
             if (!constructor.getNombre().equals(nombre)) {
+                ctx.reportar("El constructor debe tener el nombre de la clase '" + nombre + "'", constructor.getLinea(), constructor.getColumna());
                 continue;
             }
             constructor.analizar(ctx);
         }
         ctx.setClaseActual(claseAnterior);
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        ctx.entrarClase(nombre, superclase);
+        for (ConstructorDecl constructor : constructores) {
+            constructor.generar(ctx);
+        }
+        for (Metodo metodo : metodos) {
+            metodo.generar(ctx);
+        }
+        ctx.salirClase();
+        return null;
     }
 
     private void validarSuperclase(ContextoSemantico ctx) {

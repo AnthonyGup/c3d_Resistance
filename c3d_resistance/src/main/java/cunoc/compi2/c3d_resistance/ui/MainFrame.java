@@ -1,5 +1,6 @@
 package cunoc.compi2.c3d_resistance.ui;
 
+import cunoc.compi2.c3d_resistance.c3d.Cuadrupla;
 import cunoc.compi2.c3d_resistance.compilador.ResultadoCompilacion;
 import cunoc.compi2.c3d_resistance.compilador.ServicioCompilacion;
 import cunoc.compi2.c3d_resistance.errores.ErrorCompilacion;
@@ -396,6 +397,8 @@ public final class MainFrame extends JFrame {
             outputPanel.getProblems().setProblems(problemas);
             outputPanel.getSymbols().setRows(resultado.getSimbolos().toArray(new Object[0][]));
             outputPanel.getTipos().setRows(resultado.getTipos().toArray(new Object[0][]));
+            outputPanel.getQuadruples().setRows(construirFilasCuadruplas(resultado.getCuadruplas()));
+            outputPanel.getCViewer().setContent(resultado.getCodigoC());
 
             if (resultado.hayErrores()) {
                 outputPanel.getLog().error("Compilacion finalizada con " + resultado.getErrores().size() + " error(es).");
@@ -404,7 +407,7 @@ public final class MainFrame extends JFrame {
                 return;
             }
             outputPanel.getLog().success("Analisis semantico completado.");
-            outputPanel.selectTab(2);
+            outputPanel.selectTab(4);
             statusBar.setMessage("Analisis semantico completado: " + name);
         } catch (RuntimeException ex) {
             String mensaje = ex.getMessage();
@@ -424,6 +427,26 @@ public final class MainFrame extends JFrame {
             case SINTACTICO -> "Sintáctico";
             case SEMANTICO -> "Semántico";
         };
+    }
+
+    private Object[][] construirFilasCuadruplas(List<Cuadrupla> cuadruplas) {
+        Object[][] filas = new Object[cuadruplas.size()][5];
+        for (int i = 0; i < cuadruplas.size(); i++) {
+            Cuadrupla cuadrupla = cuadruplas.get(i);
+            filas[i][0] = i + 1;
+            filas[i][1] = cuadrupla.getOperacion() == null ? "-" : cuadrupla.getOperacion();
+            filas[i][2] = textoOperando(cuadrupla.getArg1());
+            filas[i][3] = textoOperando(cuadrupla.getArg2());
+            filas[i][4] = textoOperando(cuadrupla.getResultado());
+        }
+        return filas;
+    }
+
+    private String textoOperando(cunoc.compi2.c3d_resistance.c3d.Operando operando) {
+        if (operando == null || operando.getValor() == null || operando.getValor().isBlank()) {
+            return "-";
+        }
+        return operando.getValor();
     }
 
     private void renamePath(Path path) {

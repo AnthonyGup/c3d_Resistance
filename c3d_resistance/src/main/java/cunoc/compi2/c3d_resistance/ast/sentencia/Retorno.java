@@ -2,6 +2,8 @@ package cunoc.compi2.c3d_resistance.ast.sentencia;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
@@ -50,5 +52,20 @@ public class Retorno extends Nodo {
             }
         }
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        if (expresion == null) {
+            ctx.emitir("ret", null, null, null);
+            return null;
+        }
+        ResultadoC3D valor = expresion.generar(ctx);
+        if (valor == null || valor.getLugar() == null) {
+            ctx.emitir("ret", null, null, null);
+            return null;
+        }
+        ctx.emitir("ret", valor.getLugar(), null, null);
+        return null;
     }
 }

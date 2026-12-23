@@ -115,8 +115,7 @@ public class PiglatinAstBuilder extends PiglatinBaseVisitor<Nodo> {
 
         if (ctx.literalLlaves() != null) {
             String nombreTipo = ctx.IDENTIFICADOR(1).getText();
-            Nodo inicializador = visit(ctx.literalLlaves());
-            return new DeclaracionVariable(nombre, Tipo.STRUCT, nombreTipo, inicializador, linea, columna);
+            return new DeclaracionVariable(nombre, Tipo.STRUCT, nombreTipo, null, linea, columna);
         }
 
         String nombreTipo = ctx.IDENTIFICADOR(1).getText();

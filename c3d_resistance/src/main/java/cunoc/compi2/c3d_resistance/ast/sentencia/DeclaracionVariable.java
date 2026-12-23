@@ -2,6 +2,9 @@ package cunoc.compi2.c3d_resistance.ast.sentencia;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.Simbolo;
@@ -99,5 +102,19 @@ public class DeclaracionVariable extends Nodo {
             ctx.reportar("La variable '" + nombre + "' ya esta declarada en este ambito", getLinea(), getColumna());
         }
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        Operando direccion = ctx.declararVariable(nombre, new TipoSemantico(tipo, nombreTipo, dimensiones.size()));
+        if (inicializador == null) {
+            return null;
+        }
+        ResultadoC3D valor = inicializador.generar(ctx);
+        if (valor == null || valor.getLugar() == null) {
+            return null;
+        }
+        ctx.emitir("=", valor.getLugar(), null, direccion);
+        return null;
     }
 }

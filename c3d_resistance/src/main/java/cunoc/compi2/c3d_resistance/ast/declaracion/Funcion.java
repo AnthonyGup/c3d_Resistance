@@ -3,6 +3,8 @@ package cunoc.compi2.c3d_resistance.ast.declaracion;
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.ast.programa.Bloque;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
@@ -51,17 +53,10 @@ public class Funcion extends Nodo {
 
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
-        if (ctx.esNombreReservado(nombre)) {
-            ctx.reportar("El nombre '" + nombre + "' es reservado", getLinea(), getColumna());
-            return TipoSemantico.de(Tipo.VOID);
-        }
         TipoSemantico retorno = obtenerTipoRetorno(ctx);
-        FirmaFuncion firma = crearFirma(ctx, retorno);
-        if (ctx.getTablaTipos().registrarFuncion(firma) == null) {
-            ctx.reportar("La funcion '" + nombre + "' ya esta declarada con la misma firma", getLinea(), getColumna());
-        }
         ctx.getTablaSimbolos().abrirAmbito("funcion:" + nombre);
         for (Parametro parametro : parametros) {
+            parametro.analizar(ctx);
             declararParametro(ctx, parametro);
         }
         ctx.entrarFuncion(retorno);
@@ -72,6 +67,19 @@ public class Funcion extends Nodo {
         ctx.salirFuncion();
         ctx.getTablaSimbolos().cerrarAmbito();
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        ctx.registrarFuncionGlobal(nombre);
+        ctx.emitir("label", null, null, ctx.etiqueta(nombre));
+        ctx.entrarFuncion();
+        for (Parametro parametro : parametros) {
+            ctx.declararVariable(parametro.getNombre(), new TipoSemantico(parametro.getTipo(), parametro.getNombreTipo(), parametro.esArreglo() ? 1 : 0));
+        }
+        cuerpo.generar(ctx);
+        ctx.salirFuncion();
+        return null;
     }
 
     private TipoSemantico obtenerTipoRetorno(ContextoSemantico ctx) {
@@ -89,16 +97,7 @@ public class Funcion extends Nodo {
         return retorno;
     }
 
-    private FirmaFuncion crearFirma(ContextoSemantico ctx, TipoSemantico retorno) {
-        List<TipoSemantico> tiposParametros = new ArrayList<>();
-        List<Boolean> porReferencia = new ArrayList<>();
-        for (Parametro parametro : parametros) {
-            parametro.analizar(ctx);
-            tiposParametros.add(parametro.getTipoSemantico());
-            porReferencia.add(parametro.esPorReferencia());
-        }
-        return new FirmaFuncion(nombre, retorno, tiposParametros, porReferencia, CategoriaSimbolo.FUNCION, null);
-    }
+
 
     private void declararParametro(ContextoSemantico ctx, Parametro parametro) {
         int dimensiones = parametro.esArreglo() ? 1 : 0;

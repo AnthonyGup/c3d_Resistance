@@ -55,15 +55,7 @@ tokens { INDENT, DEDENT }
             return nextToken();
         }
 
-        String texto = next.getText();
-        int indent = 0;
-        for (int i = texto.length() - 1; i >= 0; i--) {
-            char c = texto.charAt(i);
-            if (c == ' ') indent++;
-            else if (c == '\t') indent += 4;
-            else break;
-        }
-        if (_input.LA(1) == IntStream.EOF) indent = 0;
+        int indent = calcularIndentacionSiguienteLinea();
 
         int nivelActual = indentStack.peek();
         if (indent > nivelActual) {
@@ -86,6 +78,29 @@ tokens { INDENT, DEDENT }
         }
 
         return tokenQueue.poll();
+    }
+
+    private int calcularIndentacionSiguienteLinea() {
+        int indent = 0;
+        int i = 1;
+        while (true) {
+            int t = _input.LA(i);
+            if (t == IntStream.EOF) {
+                return 0;
+            }
+            if (t == ' ') {
+                indent++;
+                i++;
+            } else if (t == '\t') {
+                indent += 4;
+                i++;
+            } else if (t == '\r' || t == '\n') {
+                indent = 0;
+                i++;
+            } else {
+                return indent;
+            }
+        }
     }
 
     private Token fabricarToken(int tipo) {
@@ -176,6 +191,4 @@ COMENTARIO_LINEA  : '//' ~[\r\n]* -> channel(HIDDEN);
 COMENTARIO_BLOQUE : '/*' .*? '*/' -> channel(HIDDEN);
 WS_INTERNO        : [ \t]+ -> channel(HIDDEN);
 
-NEWLINE
-    : ( '\r'? '\n' | '\r' ) ( [ \t]* ( '//' ~[\r\n]* | '/*' .*? '*/' )? ( '\r'? '\n' | '\r' ) )*[ \t]*
-    ;
+NEWLINE : '\r'? '\n' | '\r';

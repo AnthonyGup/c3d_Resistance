@@ -13,6 +13,9 @@ import cunoc.compi2.c3d_resistance.ast.expresion.SufijoAcceso;
 import cunoc.compi2.c3d_resistance.ast.expresion.Unaria;
 import cunoc.compi2.c3d_resistance.ast.programa.Bloque;
 import cunoc.compi2.c3d_resistance.ast.programa.Programa;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.InfoEstructura;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Asignacion;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Caso;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Continuar;
@@ -39,8 +42,19 @@ import org.antlr.v4.runtime.ParserRuleContext;
 
 public class YAstBuilder extends YParserBaseVisitor<Nodo> {
 
+    private final ContextoSemantico contexto;
+
+    public YAstBuilder() {
+        this(null);
+    }
+
+    public YAstBuilder(ContextoSemantico contexto) {
+        this.contexto = contexto;
+    }
+
     @Override
     public Nodo visitPrograma(YParser.ProgramaContext ctx) {
+        registrarDeclaraciones(ctx);
         List<Nodo> sentencias = new ArrayList<>();
         if (ctx.seccionEstructuras() != null) {
             for (YParser.EstructuraContext estructura : ctx.seccionEstructuras().estructura()) {
@@ -62,6 +76,9 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
     @Override
     public Nodo visitEstructura(YParser.EstructuraContext ctx) {
         String nombre = ctx.IDENTIFICADOR().getText();
+        if (contexto != null) {
+            registrarEstructura(ctx);
+        }
         List<DeclaracionVariable> campos = new ArrayList<>();
         for (YParser.CampoEstructuraContext campo : ctx.campoEstructura()){
             DeclaracionVariable declaracion = (DeclaracionVariable) visitCampoEstructura(campo);
@@ -197,18 +214,14 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
         String nombreTipo = obtenerNombreTipo(ctx.tipo());
         String nombre = ctx.IDENTIFICADOR().getText();
         List<Nodo> dimensiones = new ArrayList<>();
-        int totalExpresiones = ctx.expresion().size();
-        int cantidadDimensiones = totalExpresiones - 1;
-        if (ctx.ASIGNACION() != null) {
-            cantidadDimensiones = totalExpresiones -1;
-        }
+        int cantidadDimensiones = ctx.CORCHETE_IZQ().size();
         for (int i = 0; i < cantidadDimensiones; i++) {
             Nodo dimension = visit(ctx.expresion().get(i));
             dimensiones.add(dimension);
         }
         Nodo inicializador = null;
         if (ctx.ASIGNACION() != null) {
-            YParser.ExpresionContext ultima = ctx.expresion(totalExpresiones - 1);
+            YParser.ExpresionContext ultima = ctx.expresion(ctx.expresion().size() - 1);
             inicializador = visit(ultima);
         }
         int linea = obtenerLinea(ctx);
@@ -524,6 +537,67 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
             }
         }
         return argumentos;
+    }
+
+    private void registrarDeclaraciones(YParser.ProgramaContext ctx) {
+        if (contexto == null) {
+            return;
+        }
+        if (ctx.seccionFunciones() != null) {
+            for (YParser.FuncionContext funcion : ctx.seccionFunciones().funcion()) {
+                registrarFuncion(funcion);
+            }
+        }
+    }
+
+    private void registrarEstructura(YParser.EstructuraContext ctx) {
+        String nombre = ctx.IDENTIFICADOR().getText();
+        InfoEstructura info = new InfoEstructura(nombre);
+        if (!contexto.getTablaTipos().registrarEstructura(info)) {
+            contexto.reportar("La estructura '" + nombre + "' ya esta declarada", obtenerLinea(ctx), obtenerColumna(ctx));
+            return;
+        }
+        for (YParser.CampoEstructuraContext campo : ctx.campoEstructura()) {
+            String nombreCampo = campo.IDENTIFICADOR().getText();
+            Tipo tipo = obtenerTipo(campo.tipo());
+            String nombreTipo = obtenerNombreTipo(campo.tipo());
+            int dimensiones = campo.CORCHETE_IZQ().size();
+            TipoSemantico tipoCampo = new TipoSemantico(tipo, nombreTipo, dimensiones);
+            if (!info.agregarCampo(nombreCampo, tipoCampo)) {
+                contexto.reportar("El campo '" + nombreCampo + "' ya existe en la estructura '" + nombre + "'", obtenerLinea(campo), obtenerColumna(campo));
+            }
+        }
+    }
+
+    private void registrarFuncion(YParser.FuncionContext ctx) {
+        String nombre = ctx.IDENTIFICADOR().getText();
+        if (contexto.esNombreReservado(nombre)) {
+            contexto.reportar("El nombre '" + nombre + "' es reservado", obtenerLinea(ctx), obtenerColumna(ctx));
+            return;
+        }
+        Tipo tipoRetorno = Tipo.VOID;
+        String nombreTipoRetorno = null;
+        if (ctx.tipo() != null) {
+            tipoRetorno = obtenerTipo(ctx.tipo());
+            nombreTipoRetorno = obtenerNombreTipo(ctx.tipo());
+        }
+        TipoSemantico retorno = new TipoSemantico(tipoRetorno, nombreTipoRetorno, 0);
+        List<TipoSemantico> tiposParametros = new ArrayList<>();
+        List<Boolean> porReferencia = new ArrayList<>();
+        if (ctx.parametros() != null) {
+            for (YParser.ParametroContext parametro : ctx.parametros().parametro()) {
+                Tipo tipo = obtenerTipo(parametro.tipo());
+                String nombreTipo = obtenerNombreTipo(parametro.tipo());
+                boolean arreglo = parametro.CORCHETES_VACIOS() != null;
+                boolean ref = parametro.CORCHETES_VACIOS() != null || parametro.LLAVES_VACIAS() != null;
+                tiposParametros.add(new TipoSemantico(tipo, nombreTipo, arreglo ? 1 : 0));
+                porReferencia.add(ref);
+            }
+        }
+        cunoc.compi2.c3d_resistance.semantico.FirmaFuncion firma = new cunoc.compi2.c3d_resistance.semantico.FirmaFuncion(nombre, retorno, tiposParametros, porReferencia, cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo.FUNCION, null);
+        if (contexto.getTablaTipos().registrarFuncion(firma) == null) {
+            contexto.reportar("La funcion '" + nombre + "' ya esta declarada con la misma firma", obtenerLinea(ctx), obtenerColumna(ctx));
+        }
     }
 
     private int obtenerLinea(ParserRuleContext ctx) {

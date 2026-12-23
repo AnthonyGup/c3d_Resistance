@@ -3,6 +3,9 @@ package cunoc.compi2.c3d_resistance.ast.sentencia;
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.ast.programa.Bloque;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
@@ -44,5 +47,36 @@ public class Si extends Nodo {
             rama.analizar(ctx);
         }
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        String etiquetaFin = ctx.nuevaEtiqueta();
+        String etiquetaSiguiente = ctx.nuevaEtiqueta();
+        ResultadoC3D condicionPrincipal = condicion.generar(ctx);
+        if (condicionPrincipal == null || condicionPrincipal.getLugar() == null) {
+            return null;
+        }
+        ctx.emitir("if_false", condicionPrincipal.getLugar(), null, ctx.etiqueta(etiquetaSiguiente));
+        bloqueSi.generar(ctx);
+        ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaFin));
+        ctx.emitir("label", null, null, ctx.etiqueta(etiquetaSiguiente));
+        for (RamaSi rama : ramas) {
+            if (rama.esElse()) {
+                rama.generar(ctx);
+            } else {
+                String etiquetaRama = ctx.nuevaEtiqueta();
+                ResultadoC3D condicionRama = rama.getCondicion().generar(ctx);
+                if (condicionRama == null || condicionRama.getLugar() == null) {
+                    continue;
+                }
+                ctx.emitir("if_false", condicionRama.getLugar(), null, ctx.etiqueta(etiquetaRama));
+                rama.generar(ctx);
+                ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaFin));
+                ctx.emitir("label", null, null, ctx.etiqueta(etiquetaRama));
+            }
+        }
+        ctx.emitir("label", null, null, ctx.etiqueta(etiquetaFin));
+        return null;
     }
 }

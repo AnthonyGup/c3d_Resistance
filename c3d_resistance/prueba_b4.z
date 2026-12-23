@@ -1,0 +1,18 @@
+﻿public class PruebaB4 {
+    public static void main() {
+        int a = 2;
+        int b = (a == 2) ? 10 : 20;
+        println(b);
+
+        switch (a) {
+            case 1:
+                println(1);
+                break;
+            case 2:
+                println(2);
+                break;
+            default:
+                println(9);
+        }
+    }
+}

@@ -5,13 +5,13 @@ options {
     }
 
 programa
-    : NEWLINE*  seccionEstructuras? seccionFunciones NEWLINE* EOF
+    : NEWLINE*  seccionEstructuras? NEWLINE* seccionFunciones NEWLINE* EOF
     ;
 
 // ======================== ESTRUCTURAS ===============================
 
 seccionEstructuras
-    : ESTRUCTURAS_MARKER NEWLINE estructura+
+    : ESTRUCTURAS_MARKER NEWLINE (estructura NEWLINE*)+
     ;
 
 estructura
@@ -25,7 +25,7 @@ campoEstructura
 // ================= FUNCIONES =======================
 
 seccionFunciones
-    : FUNCIONES_MARKER NEWLINE funcion+
+    : FUNCIONES_MARKER NEWLINE (funcion NEWLINE*)+
     ;
 
 funcion

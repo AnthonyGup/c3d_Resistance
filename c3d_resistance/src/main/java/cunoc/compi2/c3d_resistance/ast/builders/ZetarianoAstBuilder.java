@@ -19,6 +19,10 @@ import cunoc.compi2.c3d_resistance.ast.expresion.Ternario;
 import cunoc.compi2.c3d_resistance.ast.expresion.Unaria;
 import cunoc.compi2.c3d_resistance.ast.programa.Bloque;
 import cunoc.compi2.c3d_resistance.ast.programa.Programa;
+import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
+import cunoc.compi2.c3d_resistance.semantico.InfoClase;
+import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Importacion;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Paquete;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Asignacion;
@@ -46,6 +50,16 @@ import java.util.function.IntFunction;
 import org.antlr.v4.runtime.ParserRuleContext;
 
 public class ZetarianoAstBuilder extends ZetarianoBaseVisitor<Nodo> {
+
+    private final ContextoSemantico contexto;
+
+    public ZetarianoAstBuilder() {
+        this(null);
+    }
+
+    public ZetarianoAstBuilder(ContextoSemantico contexto) {
+        this.contexto = contexto;
+    }
 
     @Override
     public Nodo visitPrograma(ZetarianoParser.ProgramaContext ctx) {
@@ -92,6 +106,7 @@ public class ZetarianoAstBuilder extends ZetarianoBaseVisitor<Nodo> {
         if (ctx.EXTENDS() != null) {
             superclase = ctx.IDENTIFICADOR(1).getText();
         }
+        registrarClase(ctx, nombre, superclase);
         List<Atributo> atributos = new ArrayList<>();
         List<ConstructorDecl> constructores = new ArrayList<>();
         List<Metodo> metodos = new ArrayList<>();
@@ -765,6 +780,91 @@ public class ZetarianoAstBuilder extends ZetarianoBaseVisitor<Nodo> {
             }
         }
         return argumentos;
+    }
+
+    private void registrarClase(ZetarianoParser.ClaseContext ctx, String nombre, String superclase) {
+        if (contexto == null) {
+            return;
+        }
+        InfoClase info = new InfoClase(nombre, superclase);
+        if (!contexto.getTablaTipos().registrarClase(info)) {
+            contexto.reportar("La clase '" + nombre + "' ya esta declarada", obtenerLinea(ctx), obtenerColumna(ctx));
+            return;
+        }
+        for (ZetarianoParser.MiembroClaseContext miembro : ctx.miembroClase()) {
+            if (miembro.campoAtributo() != null) {
+                registrarAtributo(miembro.campoAtributo(), info);
+            } else if (miembro.constructor() != null) {
+                registrarConstructor(miembro.constructor(), info);
+            } else if (miembro.metodo() != null) {
+                registrarMetodo(miembro.metodo(), info);
+            }
+        }
+    }
+
+    private void registrarAtributo(ZetarianoParser.CampoAtributoContext ctx, InfoClase info) {
+        String nombreAtributo = ctx.IDENTIFICADOR().getText();
+        Tipo tipo = obtenerTipo(ctx.tipo());
+        String nombreTipo = obtenerNombreTipo(ctx.tipo());
+        int dimensiones = contarDimensiones(ctx.dimenArray());
+        TipoSemantico tipoAtributo = new TipoSemantico(tipo, nombreTipo, dimensiones);
+        if (!info.agregarAtributo(nombreAtributo, tipoAtributo)) {
+            contexto.reportar("El atributo '" + nombreAtributo + "' ya existe en la clase '" + info.getNombre() + "'", obtenerLinea(ctx), obtenerColumna(ctx));
+        }
+    }
+
+    private void registrarMetodo(ZetarianoParser.MetodoContext ctx, InfoClase info) {
+        String nombreMetodo = ctx.IDENTIFICADOR().getText();
+        if (contexto.esNombreReservado(nombreMetodo)) {
+            contexto.reportar("El nombre '" + nombreMetodo + "' es reservado", obtenerLinea(ctx), obtenerColumna(ctx));
+            return;
+        }
+        Tipo tipoRetorno = Tipo.VOID;
+        String nombreTipoRetorno = null;
+        int dimensionesRetorno = 0;
+        if (ctx.VOID() == null) {
+            tipoRetorno = obtenerTipo(ctx.tipo());
+            nombreTipoRetorno = obtenerNombreTipo(ctx.tipo());
+            dimensionesRetorno = contarDimensiones(ctx.dimenArray());
+        }
+        List<TipoSemantico> tiposParametros = new ArrayList<>();
+        List<Boolean> porReferencia = new ArrayList<>();
+        if (ctx.parametros() != null) {
+            for (ZetarianoParser.ParametroContext parametro : ctx.parametros().parametro()) {
+                Tipo tipo = obtenerTipo(parametro.tipo());
+                String nombreTipo = obtenerNombreTipo(parametro.tipo());
+                boolean arreglo = parametro.dimenArray() != null;
+                tiposParametros.add(new TipoSemantico(tipo, nombreTipo, arreglo ? 1 : 0));
+                porReferencia.add(false);
+            }
+        }
+        FirmaFuncion firma = new FirmaFuncion(nombreMetodo, new TipoSemantico(tipoRetorno, nombreTipoRetorno, dimensionesRetorno), tiposParametros, porReferencia, cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo.METODO, info.getNombre());
+        if (info.agregarMetodo(firma) == null) {
+            contexto.reportar("El metodo '" + nombreMetodo + "' ya esta declarado con la misma firma", obtenerLinea(ctx), obtenerColumna(ctx));
+        }
+    }
+
+    private void registrarConstructor(ZetarianoParser.ConstructorContext ctx, InfoClase info) {
+        String nombreConstructor = ctx.IDENTIFICADOR().getText();
+        if (!nombreConstructor.equals(info.getNombre())) {
+            contexto.reportar("El constructor debe tener el nombre de la clase '" + info.getNombre() + "'", obtenerLinea(ctx), obtenerColumna(ctx));
+            return;
+        }
+        List<TipoSemantico> tiposParametros = new ArrayList<>();
+        List<Boolean> porReferencia = new ArrayList<>();
+        if (ctx.parametros() != null) {
+            for (ZetarianoParser.ParametroContext parametro : ctx.parametros().parametro()) {
+                Tipo tipo = obtenerTipo(parametro.tipo());
+                String nombreTipo = obtenerNombreTipo(parametro.tipo());
+                boolean arreglo = parametro.dimenArray() != null;
+                tiposParametros.add(new TipoSemantico(tipo, nombreTipo, arreglo ? 1 : 0));
+                porReferencia.add(false);
+            }
+        }
+        FirmaFuncion firma = new FirmaFuncion(info.getNombre(), TipoSemantico.struct(info.getNombre()), tiposParametros, porReferencia, cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo.CONSTRUCTOR, info.getNombre());
+        if (info.agregarConstructor(firma) == null) {
+            contexto.reportar("El constructor ya esta declarado con la misma firma", obtenerLinea(ctx), obtenerColumna(ctx));
+        }
     }
 
     private int obtenerLinea(ParserRuleContext ctx) {

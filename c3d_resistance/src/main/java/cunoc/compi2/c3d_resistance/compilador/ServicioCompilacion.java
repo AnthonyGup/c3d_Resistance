@@ -3,6 +3,9 @@ package cunoc.compi2.c3d_resistance.compilador;
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.ast.builders.PiglatinAstBuilder;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Cuadrupla;
+import cunoc.compi2.c3d_resistance.generador.GeneradorC;
 import cunoc.compi2.c3d_resistance.ast.builders.YAstBuilder;
 import cunoc.compi2.c3d_resistance.ast.builders.ZetarianoAstBuilder;
 import cunoc.compi2.c3d_resistance.ast.programa.Programa;
@@ -46,6 +49,7 @@ public class ServicioCompilacion {
         GestorErrores gestorErrores = new GestorErrores();
         ContextoSemantico contexto = new ContextoSemantico();
         Set<Path> visitados = new HashSet<>();
+        List<ProgramaImportado> programas = new ArrayList<>();
         this.baseCompilacion = null;
         if (archivo != null) {
             Path normalizado = archivo.toAbsolutePath().normalize();
@@ -53,18 +57,21 @@ public class ServicioCompilacion {
             this.baseCompilacion = normalizado.getParent();
         }
 
-        Programa programa = parsearArchivo(archivo, codigo, gestorErrores);
+        Programa programa = parsearArchivo(archivo, codigo, gestorErrores, contexto);
         if (programa == null) {
-            return new ResultadoCompilacion(gestorErrores.getErrores(), List.of(), List.of());
+            return new ResultadoCompilacion(gestorErrores.getErrores(), List.of(), List.of(), List.of(), "");
         }
 
-        analizarImports(programa, archivo, contexto, gestorErrores, visitados);
-        analizarPrograma(programa, archivo, contexto);
-        return construirResultado(gestorErrores, contexto);
+        recolectarImports(programa, archivo, contexto, gestorErrores, visitados, programas);
+        programas.add(new ProgramaImportado(programa, archivo));
+        for (ProgramaImportado programaImportado : programas) {
+            analizarPrograma(programaImportado.programa(), programaImportado.archivo(), contexto);
+        }
+        return construirResultado(gestorErrores, contexto, programa);
     }
 
-    private void analizarImports(Programa programa, Path archivoActual, ContextoSemantico contexto,
-            GestorErrores gestorErrores, Set<Path> visitados) {
+    private void recolectarImports(Programa programa, Path archivoActual, ContextoSemantico contexto,
+            GestorErrores gestorErrores, Set<Path> visitados, List<ProgramaImportado> programas) {
         Path base = archivoActual == null ? null : archivoActual.toAbsolutePath().normalize().getParent();
         for (Nodo nodo : programa.getSentencias()) {
             if (!(nodo instanceof Importacion importacion)) {
@@ -81,12 +88,12 @@ public class ServicioCompilacion {
             if (!visitados.add(canonica)) {
                 continue;
             }
-            Programa importado = parsearArchivo(canonica, null, gestorErrores);
+            Programa importado = parsearArchivo(canonica, null, gestorErrores, contexto);
             if (importado == null) {
                 continue;
             }
-            analizarImports(importado, canonica, contexto, gestorErrores, visitados);
-            analizarPrograma(importado, canonica, contexto);
+            recolectarImports(importado, canonica, contexto, gestorErrores, visitados, programas);
+            programas.add(new ProgramaImportado(importado, canonica));
         }
     }
 
@@ -129,26 +136,29 @@ public class ServicioCompilacion {
             return null;
         }
     }
-    private Programa parsearArchivo(Path archivo, String codigo, GestorErrores gestorErrores) {
+    private Programa parsearArchivo(Path archivo, String codigo, GestorErrores gestorErrores, ContextoSemantico contexto) {
         try {
             String nombre = nombreArchivo(archivo);
             String fuente = codigo;
             if (fuente == null) {
                 fuente = Files.readString(archivo, StandardCharsets.UTF_8);
             }
+            String archivoAnterior = contexto.getArchivoActual();
+            contexto.setArchivoActual(nombre);
             GestorErrores gestorArchivo = new GestorErrores();
             Programa programa = null;
             String extension = obtenerExtension(nombre);
             if (extension.equals("pig")) {
                 programa = parsearPiglatin(fuente, gestorArchivo);
             } else if (extension.equals("y")) {
-                programa = parsearY(fuente, gestorArchivo);
+                programa = parsearY(fuente, gestorArchivo, contexto);
             } else if (extension.equals("z")) {
-                programa = parsearZetariano(fuente, gestorArchivo);
+                programa = parsearZetariano(fuente, gestorArchivo, contexto);
             } else {
                 gestorArchivo.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
                         "Extension no soportada: " + extension, 1, 1, nombre));
             }
+            contexto.setArchivoActual(archivoAnterior);
             for (ErrorCompilacion error : gestorArchivo.getErrores()) {
                 gestorErrores.agregar(conArchivo(error, nombre));
             }
@@ -191,12 +201,20 @@ public class ServicioCompilacion {
         return new ErrorCompilacion(error.getTipo(), error.getMensaje(), error.getLinea(), error.getColumna(), archivo);
     }
 
-    private ResultadoCompilacion construirResultado(GestorErrores gestorErrores, ContextoSemantico contexto) {
+    private ResultadoCompilacion construirResultado(GestorErrores gestorErrores, ContextoSemantico contexto, Programa programa) {
         List<ErrorCompilacion> errores = new ArrayList<>(gestorErrores.getErrores());
         for (ErrorSemantico error : contexto.getErrores()) {
             errores.add(new ErrorCompilacion(TipoError.SEMANTICO, error.getMensaje(), error.getLinea(), error.getColumna(), error.getArchivo()));
         }
-        return new ResultadoCompilacion(errores, construirFilasSimbolos(contexto), construirFilasTipos(contexto));
+        List<Cuadrupla> cuadruplas = List.of();
+        String codigoC = "";
+        if (errores.isEmpty()) {
+            ContextoC3D contextoC3D = new ContextoC3D();
+            programa.generar(contextoC3D);
+            cuadruplas = contextoC3D.getCuadruplas();
+            codigoC = new GeneradorC().generar(cuadruplas);
+        }
+        return new ResultadoCompilacion(errores, construirFilasSimbolos(contexto), construirFilasTipos(contexto), cuadruplas, codigoC);
     }
 
     private Programa parsearPiglatin(String codigo, GestorErrores gestorErrores) {
@@ -212,7 +230,7 @@ public class ServicioCompilacion {
         return (Programa) nodo;
     }
 
-    private Programa parsearY(String codigo, GestorErrores gestorErrores) {
+    private Programa parsearY(String codigo, GestorErrores gestorErrores, ContextoSemantico contextoSemantico) {
         YLexer lexer = new YLexer(CharStreams.fromString(codigo));
         CommonTokenStream tokens = new CommonTokenStream(lexer);
         YParser parser = new YParser(tokens);
@@ -221,11 +239,11 @@ public class ServicioCompilacion {
         if (gestorErrores.hayErrores()) {
             return null;
         }
-        Nodo nodo = new YAstBuilder().visit(contexto);
+        Nodo nodo = new YAstBuilder(contextoSemantico).visit(contexto);
         return (Programa) nodo;
     }
 
-    private Programa parsearZetariano(String codigo, GestorErrores gestorErrores) {
+    private Programa parsearZetariano(String codigo, GestorErrores gestorErrores, ContextoSemantico contextoSemantico) {
         ZetarianoLexer lexer = new ZetarianoLexer(CharStreams.fromString(codigo));
         CommonTokenStream tokens = new CommonTokenStream(lexer);
         ZetarianoParser parser = new ZetarianoParser(tokens);
@@ -234,7 +252,7 @@ public class ServicioCompilacion {
         if (gestorErrores.hayErrores()) {
             return null;
         }
-        Nodo nodo = new ZetarianoAstBuilder().visit(contexto);
+        Nodo nodo = new ZetarianoAstBuilder(contextoSemantico).visit(contexto);
         return (Programa) nodo;
     }
 
@@ -362,5 +380,8 @@ public class ServicioCompilacion {
             return "";
         }
         return nombreArchivo.substring(punto + 1).toLowerCase();
+    }
+
+    private record ProgramaImportado(Programa programa, Path archivo) {
     }
 }

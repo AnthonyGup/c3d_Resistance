@@ -49,6 +49,9 @@ public class CompatibilidadTipos {
         if (destino.getTipo() == Tipo.DECIMALIS && valor.getTipo() == Tipo.NUMERUS) {
             return !destino.esArreglo() && !valor.esArreglo();
         }
+        if (destino.getTipo() == Tipo.NUMERUS && valor.getTipo() == Tipo.DECIMALIS) {
+            return !destino.esArreglo() && !valor.esArreglo();
+        }
         if (valor.getTipo() == Tipo.NULO) {
             if (destino.esArreglo()) {
                 return true;

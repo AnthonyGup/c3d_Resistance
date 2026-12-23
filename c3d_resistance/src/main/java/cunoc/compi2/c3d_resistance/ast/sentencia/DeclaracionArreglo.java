@@ -2,6 +2,9 @@ package cunoc.compi2.c3d_resistance.ast.sentencia;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.Simbolo;
@@ -84,5 +87,26 @@ public class DeclaracionArreglo extends Nodo {
             ctx.reportar("La variable '" + nombre + "' ya esta declarada en este ambito", getLinea(), getColumna());
         }
         return TipoSemantico.de(Tipo.VOID);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        Operando direccion = ctx.declararVariable(nombre, new TipoSemantico(tipoElemento, nombreTipo, 1));
+        Operando base = ctx.nuevoTemporal();
+        Operando heap = ctx.heap();
+        ctx.emitir("=", heap, null, base);
+        ctx.emitir("=", base, null, direccion);
+        ctx.emitir("+", heap, ctx.literal(String.valueOf(tamano)), heap);
+        for (int i = 0; i < inicializadores.size(); i++) {
+            Nodo inicializador = inicializadores.get(i);
+            ResultadoC3D valor = inicializador.generar(ctx);
+            if (valor == null || valor.getLugar() == null) {
+                continue;
+            }
+            Operando indice = ctx.nuevoTemporal();
+            ctx.emitir("+", base, ctx.literal(String.valueOf(i)), indice);
+            ctx.emitir("[]=", valor.getLugar(), indice, base);
+        }
+        return null;
     }
 }

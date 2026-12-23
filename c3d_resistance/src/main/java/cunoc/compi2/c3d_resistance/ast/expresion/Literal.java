@@ -2,6 +2,8 @@ package cunoc.compi2.c3d_resistance.ast.expresion;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 
@@ -27,5 +29,24 @@ public class Literal extends Nodo {
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
         return TipoSemantico.de(tipo);
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        String valorC3D = valor;
+        if (tipo == Tipo.BOOL) {
+            if ("true".equals(valor) || "verum".equals(valor)) {
+                valorC3D = "1";
+            } else {
+                valorC3D = "0";
+            }
+        }
+        if (tipo == Tipo.TEXTUM && valor != null && valor.length() >= 2) {
+            valorC3D = String.valueOf((int) valor.charAt(1));
+        }
+        if (tipo == Tipo.NULO) {
+            valorC3D = "0";
+        }
+        return new ResultadoC3D(ctx.literal(valorC3D), TipoSemantico.de(tipo));
     }
 }
