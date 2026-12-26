@@ -4,6 +4,7 @@ import cunoc.compi2.c3d_resistance.c3d.Cuadrupla;
 import cunoc.compi2.c3d_resistance.compilador.ResultadoCompilacion;
 import cunoc.compi2.c3d_resistance.compilador.ServicioCompilacion;
 import cunoc.compi2.c3d_resistance.errores.ErrorCompilacion;
+import cunoc.compi2.c3d_resistance.interprete.InterpreteC3D;
 import cunoc.compi2.c3d_resistance.ui.dialogs.AboutDialog;
 import cunoc.compi2.c3d_resistance.ui.dialogs.NewFileDialog;
 import cunoc.compi2.c3d_resistance.ui.dialogs.PreferencesDialog;
@@ -25,8 +26,12 @@ import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
@@ -44,6 +49,7 @@ import javax.swing.JToolBar;
 import javax.swing.KeyStroke;
 import javax.swing.UIManager;
 import javax.swing.border.MatteBorder;
+import javax.swing.SwingUtilities;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
 
 public final class MainFrame extends JFrame {
@@ -125,6 +131,7 @@ public final class MainFrame extends JFrame {
         bar.add(open);
         bar.add(toolButton("Guardar", Icons.save(), this::saveAction));
         bar.add(toolButton("Compilar", Icons.compile(), this::compileAction));
+        bar.add(toolButton("Ejecutar", Icons.run(), this::executeAction));
         bar.addSeparator(new Dimension(10, 0));
         bar.add(Box.createHorizontalGlue());
 
@@ -186,6 +193,7 @@ public final class MainFrame extends JFrame {
 
         JMenu run = new JMenu("Ejecutar");
         run.add(menuItem("Compilar", KeyEvent.VK_F5, 0, this::compileAction));
+        run.add(menuItem("Ejecutar", KeyEvent.VK_F6, 0, this::executeAction));
         run.add(menuItem("Limpiar consola", KeyEvent.VK_L, InputEvent.CTRL_DOWN_MASK,
                 () -> outputPanel.getLog().clear()));
         bar.add(run);
@@ -399,6 +407,8 @@ public final class MainFrame extends JFrame {
             outputPanel.getTipos().setRows(resultado.getTipos().toArray(new Object[0][]));
             outputPanel.getQuadruples().setRows(construirFilasCuadruplas(resultado.getCuadruplas()));
             outputPanel.getCViewer().setContent(resultado.getCodigoC());
+            outputPanel.getCViewer().setOnPrimaryAction(() -> compileC(editor.getFile(), resultado.getCodigoC()));
+            outputPanel.getRiscvViewer().setOnPrimaryAction(() -> runC(editor.getFile()));
 
             if (resultado.hayErrores()) {
                 outputPanel.getLog().error("Compilacion finalizada con " + resultado.getErrores().size() + " error(es).");
@@ -407,7 +417,7 @@ public final class MainFrame extends JFrame {
                 return;
             }
             outputPanel.getLog().success("Analisis semantico completado.");
-            outputPanel.selectTab(4);
+            outputPanel.selectTab(1);
             statusBar.setMessage("Analisis semantico completado: " + name);
         } catch (RuntimeException ex) {
             String mensaje = ex.getMessage();
@@ -419,6 +429,210 @@ public final class MainFrame extends JFrame {
             outputPanel.selectTab(0);
             statusBar.setMessage("Error interno al compilar: " + name);
         }
+    }
+
+    private void executeAction() {
+        EditorPanel editor = editorTabs.getSelectedEditor();
+        if (editor == null) {
+            outputPanel.getLog().warning("Abre un archivo antes de ejecutar.");
+            outputPanel.selectTab(1);
+            statusBar.setMessage("No hay un archivo activo para ejecutar.");
+            return;
+        }
+        String name = editor.getFile().getFileName().toString();
+        outputPanel.getLog().info("Compilando y ejecutando " + name + "...");
+        outputPanel.getProblems().clear();
+        outputPanel.getSymbols().clear();
+        outputPanel.getTipos().clear();
+        outputPanel.getQuadruples().clear();
+        outputPanel.getCViewer().setContent("");
+        outputPanel.getRiscvViewer().setContent("");
+
+        ResultadoCompilacion resultado;
+        try {
+            resultado = servicioCompilacion.compilar(editor.getFile(), editor.getText());
+        } catch (RuntimeException ex) {
+            String mensaje = ex.getMessage() == null || ex.getMessage().isBlank()
+                    ? ex.getClass().getSimpleName() : ex.getMessage();
+            outputPanel.getLog().error("Error interno al compilar: " + mensaje);
+            outputPanel.getProblems().setProblems(List.of(new ProblemsPanel.Problem("Compilacion", name, mensaje, 0, 0)));
+            outputPanel.selectTab(0);
+            statusBar.setMessage("Error interno al compilar: " + name);
+            return;
+        }
+        List<ProblemsPanel.Problem> problemas = new ArrayList<>();
+        for (ErrorCompilacion error : resultado.getErrores()) {
+            problemas.add(new ProblemsPanel.Problem(tipoError(error), error.getArchivo(), error.getMensaje(), error.getLinea(), error.getColumna()));
+        }
+        outputPanel.getProblems().setProblems(problemas);
+        outputPanel.getSymbols().setRows(resultado.getSimbolos().toArray(new Object[0][]));
+        outputPanel.getTipos().setRows(resultado.getTipos().toArray(new Object[0][]));
+        outputPanel.getQuadruples().setRows(construirFilasCuadruplas(resultado.getCuadruplas()));
+        outputPanel.getCViewer().setContent(resultado.getCodigoC());
+        outputPanel.getCViewer().setOnPrimaryAction(() -> compileC(editor.getFile(), resultado.getCodigoC()));
+        outputPanel.getRiscvViewer().setOnPrimaryAction(() -> runC(editor.getFile()));
+
+        if (resultado.hayErrores()) {
+            outputPanel.getLog().error("No se puede ejecutar: " + resultado.getErrores().size() + " error(es) de compilacion.");
+            outputPanel.selectTab(0);
+            statusBar.setMessage("Ejecucion cancelada por errores: " + name);
+            return;
+        }
+        outputPanel.getLog().success("Analisis semantico completado. Ejecutando " + resultado.getCuadruplas().size() + " cuadruplas...");
+        outputPanel.selectTab(1);
+        statusBar.setMessage("Ejecutando: " + name);
+
+        Thread hilo = new Thread(() -> {
+            InterpreteC3D interprete = new InterpreteC3D(resultado.getCuadruplas(), outputPanel.getLog());
+            interprete.ejecutar();
+            SwingUtilities.invokeLater(() -> {
+                outputPanel.getLog().print("\n");
+                if (interprete.getMensajeError() != null) {
+                    outputPanel.getLog().error(interprete.getMensajeError());
+                    statusBar.setMessage("Ejecucion con errores: " + name);
+                } else {
+                    outputPanel.getLog().success("Ejecucion finalizada.");
+                    statusBar.setMessage("Ejecucion finalizada: " + name);
+                }
+            });
+        }, "interprete-c3d");
+        hilo.setDaemon(true);
+        hilo.start();
+    }
+
+    private void compileC(Path sourceFile, String cCode) {
+        String baseName = sourceFile.getFileName().toString();
+        int dot = baseName.lastIndexOf('.');
+        if (dot > 0) {
+            baseName = baseName.substring(0, dot);
+        }
+        String displayName = sourceFile.getFileName().toString();
+        Path workDir = sourceFile.toAbsolutePath().getParent();
+        if (workDir == null) {
+            workDir = Paths.get(".");
+        }
+        Path genDir = workDir.resolve("Generado");
+        Path cFile = genDir.resolve(baseName + "_generated.c");
+        Path exeFile = genDir.resolve(baseName + "_generated" + (isWindows() ? ".exe" : ""));
+
+        try {
+            if (!Files.exists(genDir)) {
+                Files.createDirectories(genDir);
+            }
+            WorkspaceManager.write(cFile, cCode);
+            outputPanel.getLog().info("Codigo C guardado en: " + cFile.getFileName());
+
+            List<String> gccCmd = new ArrayList<>();
+            gccCmd.add("gcc");
+            gccCmd.add("-o");
+            gccCmd.add(exeFile.toString());
+            gccCmd.add(cFile.toString());
+            outputPanel.getLog().info("Compilando: gcc -o " + exeFile.getFileName() + " " + cFile.getFileName());
+
+            ProcessBuilder pb = new ProcessBuilder(gccCmd);
+            pb.directory(workDir.toFile());
+            pb.redirectErrorStream(true);
+            Process gccProcess = pb.start();
+            String gccOutput = readProcessOutput(gccProcess);
+            int gccExit = gccProcess.waitFor();
+
+            if (gccExit != 0) {
+                outputPanel.getLog().error("GCC fallo (codigo " + gccExit + "):");
+                for (String line : gccOutput.lines().toList()) {
+                    if (!line.isBlank()) {
+                        outputPanel.getLog().error("  " + line);
+                    }
+                }
+                outputPanel.selectTab(0);
+                statusBar.setMessage("Error al compilar C con GCC.");
+                return;
+            }
+            outputPanel.getLog().success("Compilacion C completada. Ejecutable en: " + genDir.getFileName());
+            outputPanel.selectTab(1);
+            statusBar.setMessage("Compilacion C completada: " + displayName);
+
+        } catch (IOException ex) {
+            outputPanel.getLog().error("No se pudo escribir el codigo C: " + ex.getMessage());
+            outputPanel.selectTab(0);
+            statusBar.setMessage("Error de E/S al compilar C: " + displayName);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            outputPanel.getLog().error("Compilacion de C interrumpida.");
+            outputPanel.selectTab(0);
+            statusBar.setMessage("Compilacion de C interrumpida: " + displayName);
+        }
+    }
+
+    private void runC(Path sourceFile) {
+        String baseName = sourceFile.getFileName().toString();
+        int dot = baseName.lastIndexOf('.');
+        if (dot > 0) {
+            baseName = baseName.substring(0, dot);
+        }
+        String displayName = sourceFile.getFileName().toString();
+        Path workDir = sourceFile.toAbsolutePath().getParent();
+        if (workDir == null) {
+            workDir = Paths.get(".");
+        }
+        Path exeFile = workDir.resolve("Generado").resolve(baseName + "_generated" + (isWindows() ? ".exe" : ""));
+
+        try {
+            if (!Files.exists(exeFile)) {
+                outputPanel.getLog().error("No se encontro el ejecutable. Compile el codigo C primero.");
+                outputPanel.selectTab(0);
+                statusBar.setMessage("Ejecutable no encontrado: " + displayName);
+                return;
+            }
+
+            List<String> runCmd = new ArrayList<>();
+            runCmd.add(exeFile.toString());
+            ProcessBuilder runPb = new ProcessBuilder(runCmd);
+            runPb.directory(workDir.toFile());
+            runPb.redirectErrorStream(true);
+            Process runProcess = runPb.start();
+
+            String runOutput = readProcessOutput(runProcess);
+            int runExit = runProcess.waitFor();
+
+            for (String line : runOutput.lines().toList()) {
+                if (!line.isBlank()) {
+                    outputPanel.getLog().info("> " + line);
+                }
+            }
+
+            if (runExit == 0) {
+                outputPanel.getLog().success("Programa terminado correctamente (codigo de salida: 0).");
+            } else {
+                outputPanel.getLog().warning("Programa termino con codigo de salida: " + runExit + ".");
+            }
+            outputPanel.selectTab(1);
+            statusBar.setMessage("Ejecucion finalizada: " + displayName);
+
+        } catch (IOException ex) {
+            outputPanel.getLog().error("No se pudo ejecutar el codigo C: " + ex.getMessage());
+            outputPanel.selectTab(0);
+            statusBar.setMessage("Error de E/S al ejecutar C: " + displayName);
+        } catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            outputPanel.getLog().error("Ejecucion de C interrumpida.");
+            outputPanel.selectTab(0);
+            statusBar.setMessage("Ejecucion de C interrumpida: " + displayName);
+        }
+    }
+
+    private String readProcessOutput(Process process) throws IOException {
+        StringBuilder sb = new StringBuilder();
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(process.getInputStream()))) {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                sb.append(line).append("\n");
+            }
+        }
+        return sb.toString();
+    }
+
+    private boolean isWindows() {
+        return System.getProperty("os.name", "").toLowerCase().contains("win");
     }
 
     private String tipoError(ErrorCompilacion error) {

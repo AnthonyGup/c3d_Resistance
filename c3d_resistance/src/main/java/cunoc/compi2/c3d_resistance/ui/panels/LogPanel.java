@@ -8,6 +8,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextPane;
@@ -59,6 +60,17 @@ public final class LogPanel extends JPanel {
         append(message, "info");
     }
 
+    public void print(String message) {
+        if (message == null || message.isEmpty()) {
+            return;
+        }
+        try {
+            document.insertString(document.getLength(), message, document.getStyle("info"));
+            textPane.setCaretPosition(document.getLength());
+        } catch (BadLocationException ignored) {
+        }
+    }
+
     public void success(String message) {
         append(message, "success");
     }
@@ -69,6 +81,14 @@ public final class LogPanel extends JPanel {
 
     public void error(String message) {
         append(message, "error");
+    }
+
+    public String input(String prompt) {
+        String value = JOptionPane.showInputDialog(this, prompt, "Entrada", JOptionPane.QUESTION_MESSAGE);
+        if (value != null) {
+            info("> " + prompt + " " + value);
+        }
+        return value;
     }
 
     public void clear() {
