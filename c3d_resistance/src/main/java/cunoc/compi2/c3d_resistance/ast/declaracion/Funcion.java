@@ -101,7 +101,7 @@ public class Funcion extends Nodo {
 
     private void declararParametro(ContextoSemantico ctx, Parametro parametro) {
         int dimensiones = parametro.esArreglo() ? 1 : 0;
-        Simbolo simbolo = new Simbolo(parametro.getNombre(), parametro.getTipo(), parametro.getNombreTipo(), CategoriaSimbolo.PARAMETRO, dimensiones, parametro.getLinea(), parametro.getColumna());
+        Simbolo simbolo = new Simbolo(parametro.getNombre(), parametro.getTipo(), parametro.getNombreTipo(), CategoriaSimbolo.PARAMETRO, dimensiones, -1, parametro.getLinea(), parametro.getColumna());
         if (!ctx.getTablaSimbolos().declarar(simbolo)) {
             ctx.reportar("El parametro '" + parametro.getNombre() + "' ya esta declarado", parametro.getLinea(), parametro.getColumna());
         }

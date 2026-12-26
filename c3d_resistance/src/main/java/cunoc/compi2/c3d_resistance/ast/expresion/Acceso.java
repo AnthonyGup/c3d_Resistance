@@ -459,7 +459,8 @@ public class Acceso extends Nodo {
     }
 
     private TipoSemantico analizarIndice(TipoSemantico actual, SufijoAcceso sufijo, ContextoSemantico ctx) {
-        TipoSemantico tipoIndice = sufijo.getIndice().analizar(ctx);
+        Nodo indiceNodo = sufijo.getIndice();
+        TipoSemantico tipoIndice = indiceNodo.analizar(ctx);
         if (tipoIndice != null && !CompatibilidadTipos.esNumerico(tipoIndice)) {
             ctx.reportar("El indice debe ser numerico", getLinea(), getColumna());
         }
@@ -469,6 +470,19 @@ public class Acceso extends Nodo {
         if (!actual.esArreglo()) {
             ctx.reportar("No se puede indexar un valor que no es arreglo", getLinea(), getColumna());
             return null;
+        }
+        if (indiceNodo instanceof Literal) {
+            Literal lit = (Literal) indiceNodo;
+            if (lit.getTipo() == Tipo.NUMERUS) {
+                try {
+                    int valor = Integer.parseInt(lit.getValor());
+                    Simbolo simbolo = ctx.getTablaSimbolos().resolver(nombre);
+                    if (simbolo != null && simbolo.getTamanoArreglo() > 0 && (valor < 0 || valor >= simbolo.getTamanoArreglo())) {
+                        ctx.reportar("Indice fuera de rango: " + valor + " en arreglo de tamano " + simbolo.getTamanoArreglo(), getLinea(), getColumna());
+                    }
+                } catch (NumberFormatException e) {
+                }
+            }
         }
         return new TipoSemantico(actual.getTipo(), actual.getNombreTipo(), actual.getDimensiones() - 1);
     }

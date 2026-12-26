@@ -10,6 +10,7 @@ import cunoc.compi2.c3d_resistance.ast.builders.YAstBuilder;
 import cunoc.compi2.c3d_resistance.ast.builders.ZetarianoAstBuilder;
 import cunoc.compi2.c3d_resistance.ast.programa.Programa;
 import cunoc.compi2.c3d_resistance.ast.sentencia.Importacion;
+import cunoc.compi2.c3d_resistance.ast.sentencia.Paquete;
 import cunoc.compi2.c3d_resistance.errores.ErrorCompilacion;
 import cunoc.compi2.c3d_resistance.errores.ErrorSintaxisListener;
 import cunoc.compi2.c3d_resistance.errores.GestorErrores;
@@ -66,6 +67,7 @@ public class ServicioCompilacion {
 
         recolectarImports(programa, archivo, contexto, gestorErrores, visitados, programas);
         programas.add(new ProgramaImportado(programa, archivo));
+        validarPaquetes(programas, gestorErrores);
         for (ProgramaImportado programaImportado : programas) {
             analizarPrograma(programaImportado.programa(), programaImportado.archivo(), contexto);
         }
@@ -85,7 +87,7 @@ public class ServicioCompilacion {
             if (ruta != null && ruta.endsWith(".*")) {
                 String paquete = ruta.substring(0, ruta.length() - 2);
                 String dirRelativo = paquete.replace('.', java.io.File.separatorChar);
-                Path dir = base != null ? base.resolve(dirRelativo) : Paths.get(dirRelativo);
+                Path dir = buscarDirectorioEnRuta(base, Paths.get(dirRelativo));
                 if (dir != null && Files.isDirectory(dir)) {
                     try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.z")) {
                         List<Path> archivos = new ArrayList<>();
@@ -211,6 +213,54 @@ public class ServicioCompilacion {
             return candidata;
         }
         return null;
+    }
+
+    private Path buscarDirectorioEnRuta(Path base, Path dirRelativo) {
+        if (base != null) {
+            Path actual = base;
+            while (actual != null) {
+                Path resuelta = actual.resolve(dirRelativo);
+                if (Files.isDirectory(resuelta)) {
+                    return resuelta;
+                }
+                if (baseCompilacion != null && actual.equals(baseCompilacion)) {
+                    break;
+                }
+                actual = actual.getParent();
+            }
+        }
+        if (Files.isDirectory(dirRelativo)) {
+            return dirRelativo;
+        }
+        return null;
+    }
+
+    private void validarPaquetes(List<ProgramaImportado> programas, GestorErrores gestorErrores) {
+        if (baseCompilacion == null) {
+            return;
+        }
+        for (ProgramaImportado pi : programas) {
+            Path archivo = pi.archivo();
+            if (archivo == null) {
+                continue;
+            }
+            Path carpetaReal = archivo.toAbsolutePath().normalize().getParent();
+            String rutaEsperada = baseCompilacion.relativize(carpetaReal).toString().replace('\\', '/');
+            for (Nodo nodo : pi.programa().getSentencias()) {
+                if (!(nodo instanceof Paquete paquete)) {
+                    continue;
+                }
+                String rutaPaquete = paquete.getRuta();
+                if (rutaPaquete == null || rutaPaquete.isBlank()) {
+                    continue;
+                }
+                if (!rutaPaquete.equals(rutaEsperada)) {
+                    gestorErrores.agregar(new ErrorCompilacion(TipoError.SEMANTICO,
+                            "La declaracion package '" + rutaPaquete + "' no coincide con la carpeta del archivo '" + rutaEsperada + "'",
+                            paquete.getLinea(), paquete.getColumna(), nombreArchivo(archivo)));
+                }
+            }
+        }
     }
     private Programa parsearArchivo(Path archivo, String codigo, GestorErrores gestorErrores, ContextoSemantico contexto) {
         try {

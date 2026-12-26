@@ -97,7 +97,7 @@ public class DeclaracionVariable extends Nodo {
         if (tipoVariable == null) {
             return TipoSemantico.de(Tipo.VOID);
         }
-        Simbolo simbolo = new Simbolo(nombre, tipo, nombreTipo, CategoriaSimbolo.VARIABLE, dimensiones.size(), getLinea(), getColumna());
+        Simbolo simbolo = new Simbolo(nombre, tipo, nombreTipo, CategoriaSimbolo.VARIABLE, dimensiones.size(), -1, getLinea(), getColumna());
         if (!ctx.getTablaSimbolos().declarar(simbolo)) {
             ctx.reportar("La variable '" + nombre + "' ya esta declarada en este ambito", getLinea(), getColumna());
         }

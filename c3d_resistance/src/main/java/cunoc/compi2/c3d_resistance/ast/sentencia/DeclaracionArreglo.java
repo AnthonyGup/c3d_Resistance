@@ -82,7 +82,7 @@ public class DeclaracionArreglo extends Nodo {
         if (!tipoValido) {
             return TipoSemantico.de(Tipo.VOID);
         }
-        Simbolo simbolo = new Simbolo(nombre, tipoElemento, nombreTipo, CategoriaSimbolo.VARIABLE, 1, getLinea(), getColumna());
+        Simbolo simbolo = new Simbolo(nombre, tipoElemento, nombreTipo, CategoriaSimbolo.VARIABLE, 1, tamano, getLinea(), getColumna());
         if (!ctx.getTablaSimbolos().declarar(simbolo)) {
             ctx.reportar("La variable '" + nombre + "' ya esta declarada en este ambito", getLinea(), getColumna());
         }
