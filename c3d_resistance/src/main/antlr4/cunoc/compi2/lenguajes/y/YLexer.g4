@@ -51,11 +51,20 @@ tokens { INDENT, DEDENT }
             return next;
         }
 
+        // Dentro de ( [ { los saltos de línea no cuentan
         if (opened > 0) {
             return nextToken();
         }
 
-        int indent = calcularIndentacionSiguienteLinea();
+        // El token NEWLINE ya contiene todos los saltos de línea, líneas en blanco
+        // y líneas de solo comentario; la indentación de la línea real es el
+        // espacio en blanco que queda al final del texto del token.
+        int indent = calcularIndentacion(next.getText());
+
+        // Comentario '//' sin salto de línea al final del archivo, o espacios finales
+        if (_input.LA(1) == IntStream.EOF || (_input.LA(1) == '/' && _input.LA(2) == '/')) {
+            indent = 0;
+        }
 
         int nivelActual = indentStack.peek();
         if (indent > nivelActual) {
@@ -80,27 +89,20 @@ tokens { INDENT, DEDENT }
         return tokenQueue.poll();
     }
 
-    private int calcularIndentacionSiguienteLinea() {
+    /** Cuenta el espacio en blanco al final del texto (tabulación = 4). */
+    private int calcularIndentacion(String texto) {
         int indent = 0;
-        int i = 1;
-        while (true) {
-            int t = _input.LA(i);
-            if (t == IntStream.EOF) {
-                return 0;
-            }
-            if (t == ' ') {
+        for (int i = texto.length() - 1; i >= 0; i--) {
+            char c = texto.charAt(i);
+            if (c == ' ') {
                 indent++;
-                i++;
-            } else if (t == '\t') {
+            } else if (c == '\t') {
                 indent += 4;
-                i++;
-            } else if (t == '\r' || t == '\n') {
-                indent = 0;
-                i++;
             } else {
-                return indent;
+                break;
             }
         }
+        return indent;
     }
 
     private Token fabricarToken(int tipo) {
@@ -111,12 +113,8 @@ tokens { INDENT, DEDENT }
     }
 }
 
-// ========== marcadores de seccion =========================
-
 ESTRUCTURAS_MARKER  : '%estructuras';
 FUNCIONES_MARKER    : '%funciones';
-
-// ============ PALABRAS RESERVADAS =======================
 
 ESTRUCTURA      : 'estructura';
 DEFINIR         : 'definir';
@@ -142,8 +140,6 @@ CARACTER_TIPO   : 'caracter';
 BOOL            : 'bool';
 VERDADERO       : 'verdadero';
 FALSO           : 'falso';
-
-// ================ OPERADORES ========================
 
 OR              : '||';
 AND             : '&&';
@@ -177,18 +173,20 @@ PUNTO_COMA          : ';';
 PUNTO               : '.';
 COMA                : ',';
 
-// =============== MACROS ==========================
-
 NUMERO        : [0-9]+;
 DECIMAL       : [0-9]+ '.' [0-9]+;
 CADENA        : '"' ( '\\' . | ~["\\] )* '"';
 CARACTER      : '\'' ( '\\' . | ~['\\] ) '\'';
 IDENTIFICADOR : [a-zA-Z_][a-zA-Z0-9_]*;
 
-// ============== COMENTARIOS =========================================
-
 COMENTARIO_LINEA  : '//' ~[\r\n]* -> channel(HIDDEN);
 COMENTARIO_BLOQUE : '/*' .*? '*/' -> channel(HIDDEN);
 WS_INTERNO        : [ \t]+ -> channel(HIDDEN);
 
-NEWLINE : '\r'? '\n' | '\r';
+// Un solo NEWLINE agrupa: el salto de línea, las líneas en blanco, las líneas
+// que solo tienen comentarios y la indentación de la siguiente línea real.
+NEWLINE
+    : ( '\r'? '\n' | '\r' )
+      ( [ \t]* ( '//' ~[\r\n]* | '/*' .*? '*/' )? ( '\r'? '\n' | '\r' ) )*
+      [ \t]*
+    ;

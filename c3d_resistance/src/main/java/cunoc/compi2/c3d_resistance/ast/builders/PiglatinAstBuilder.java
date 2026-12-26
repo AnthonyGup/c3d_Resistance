@@ -6,6 +6,7 @@ import cunoc.compi2.c3d_resistance.ast.expresion.Acceso;
 import cunoc.compi2.c3d_resistance.ast.expresion.ArregloLiteral;
 import cunoc.compi2.c3d_resistance.ast.expresion.Binaria;
 import cunoc.compi2.c3d_resistance.ast.expresion.Literal;
+import cunoc.compi2.c3d_resistance.ast.expresion.LiteralEstructura;
 import cunoc.compi2.c3d_resistance.ast.expresion.NuevoObjeto;
 import cunoc.compi2.c3d_resistance.ast.expresion.SufijoAcceso;
 import cunoc.compi2.c3d_resistance.ast.expresion.Ternario;
@@ -115,7 +116,9 @@ public class PiglatinAstBuilder extends PiglatinBaseVisitor<Nodo> {
 
         if (ctx.literalLlaves() != null) {
             String nombreTipo = ctx.IDENTIFICADOR(1).getText();
-            return new DeclaracionVariable(nombre, Tipo.STRUCT, nombreTipo, null, linea, columna);
+            List<Nodo> valores = obtenerValoresLiteralLlaves(ctx.literalLlaves());
+            Nodo inicializador = new LiteralEstructura(valores, nombreTipo, linea, columna);
+            return new DeclaracionVariable(nombre, Tipo.STRUCT, nombreTipo, inicializador, linea, columna);
         }
 
         String nombreTipo = ctx.IDENTIFICADOR(1).getText();

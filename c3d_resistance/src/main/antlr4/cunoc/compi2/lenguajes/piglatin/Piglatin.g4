@@ -9,7 +9,7 @@ programa
     ;
 
 importacion
-    : IMPORT rutaArchivo PUNTO_COMA
+    : IMPORT rutaArchivo PUNTO_COMA?
     ;
 
 rutaArchivo

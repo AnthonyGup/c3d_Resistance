@@ -29,11 +29,13 @@ import cunoc.compi2.lenguajes.y.YParser;
 import cunoc.compi2.lenguajes.zetariano.ZetarianoLexer;
 import cunoc.compi2.lenguajes.zetariano.ZetarianoParser;
 import java.io.IOException;
+import java.nio.file.DirectoryStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -67,24 +69,74 @@ public class ServicioCompilacion {
         for (ProgramaImportado programaImportado : programas) {
             analizarPrograma(programaImportado.programa(), programaImportado.archivo(), contexto);
         }
-        return construirResultado(gestorErrores, contexto, programa);
+        return construirResultado(gestorErrores, contexto, programas);
     }
 
     private void recolectarImports(Programa programa, Path archivoActual, ContextoSemantico contexto,
             GestorErrores gestorErrores, Set<Path> visitados, List<ProgramaImportado> programas) {
         Path base = archivoActual == null ? null : archivoActual.toAbsolutePath().normalize().getParent();
+        String extOrigen = archivoActual == null ? null : obtenerExtension(archivoActual.toString());
+        boolean soloZ = "z".equals(extOrigen);
         for (Nodo nodo : programa.getSentencias()) {
             if (!(nodo instanceof Importacion importacion)) {
                 continue;
             }
-            Path ruta = resolverRuta(base, importacion.getRuta());
-            if (ruta == null) {
+            String ruta = importacion.getRuta();
+            if (ruta != null && ruta.endsWith(".*")) {
+                String paquete = ruta.substring(0, ruta.length() - 2);
+                String dirRelativo = paquete.replace('.', java.io.File.separatorChar);
+                Path dir = base != null ? base.resolve(dirRelativo) : Paths.get(dirRelativo);
+                if (dir != null && Files.isDirectory(dir)) {
+                    try (DirectoryStream<Path> stream = Files.newDirectoryStream(dir, "*.z")) {
+                        List<Path> archivos = new ArrayList<>();
+                        for (Path f : stream) {
+                            archivos.add(f);
+                        }
+                        archivos.sort(Comparator.naturalOrder());
+                        for (Path f : archivos) {
+                            Path canonica = f.toAbsolutePath().normalize();
+                            if (!visitados.add(canonica)) {
+                                continue;
+                            }
+                            Programa importado = parsearArchivo(canonica, null, gestorErrores, contexto);
+                            if (importado == null) {
+                                continue;
+                            }
+                            recolectarImports(importado, canonica, contexto, gestorErrores, visitados, programas);
+                            programas.add(new ProgramaImportado(importado, canonica));
+                        }
+                    } catch (IOException e) {
+                        gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
+                                "No se pudo leer el directorio de importación: " + dirRelativo,
+                                importacion.getLinea(), importacion.getColumna(), nombreArchivo(archivoActual)));
+                    }
+                } else {
+                    gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
+                            "No se encontro el directorio de importación: " + dirRelativo,
+                            importacion.getLinea(), importacion.getColumna(), nombreArchivo(archivoActual)));
+                }
+                continue;
+            }
+            List<Path> candidatos = resolverRuta(base, ruta, soloZ);
+            if (candidatos.isEmpty()) {
+                if (soloZ && ruta != null && !ruta.endsWith(".z")) {
+                    gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
+                            "No se puede importar '" + ruta + "' desde un archivo .z (solo archivos .z)",
+                            importacion.getLinea(), importacion.getColumna(), nombreArchivo(archivoActual)));
+                } else {
+                    gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
+                            "No se encontro el archivo importado: " + ruta,
+                            importacion.getLinea(), importacion.getColumna(), nombreArchivo(archivoActual)));
+                }
+                continue;
+            }
+            if (candidatos.size() > 1) {
                 gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
-                        "No se encontro el archivo importado: " + importacion.getRuta(),
+                        "Importación ambigua '" + ruta + "': se encontraron múltiples archivos: " + candidatos,
                         importacion.getLinea(), importacion.getColumna(), nombreArchivo(archivoActual)));
                 continue;
             }
-            Path canonica = ruta.toAbsolutePath().normalize();
+            Path canonica = candidatos.get(0).toAbsolutePath().normalize();
             if (!visitados.add(canonica)) {
                 continue;
             }
@@ -97,14 +149,28 @@ public class ServicioCompilacion {
         }
     }
 
-    private Path resolverRuta(Path base, String rutaImportada) {
+    private List<Path> resolverRuta(Path base, String rutaImportada, boolean soloZ) {
+        List<Path> encontrados = new ArrayList<>();
         try {
-            if (rutaImportada == null || rutaImportada.isBlank() || rutaImportada.endsWith(".*")) {
-                return null;
+            if (rutaImportada == null || rutaImportada.isBlank()) {
+                return encontrados;
             }
             String extension = obtenerExtension(rutaImportada);
             List<String> relativas = new ArrayList<>();
-            if (extension.equals("pig") || extension.equals("y") || extension.equals("z")) {
+            if (soloZ) {
+                if (extension.equals("y") || extension.equals("pig")) {
+                    return encontrados;
+                }
+                if (extension.equals("z")) {
+                    int punto = rutaImportada.lastIndexOf('.');
+                    String relativa = rutaImportada.substring(0, punto).replace('.', java.io.File.separatorChar)
+                            + rutaImportada.substring(punto);
+                    relativas.add(relativa);
+                } else {
+                    String baseRelativa = rutaImportada.replace('.', java.io.File.separatorChar);
+                    relativas.add(baseRelativa + ".z");
+                }
+            } else if (extension.equals("pig") || extension.equals("y") || extension.equals("z")) {
                 int punto = rutaImportada.lastIndexOf('.');
                 String relativa = rutaImportada.substring(0, punto).replace('.', java.io.File.separatorChar)
                         + rutaImportada.substring(punto);
@@ -117,24 +183,34 @@ public class ServicioCompilacion {
             }
             for (String relativa : relativas) {
                 Path candidata = Paths.get(relativa);
-                if (base != null) {
-                    Path actual = base;
-                    while (actual != null) {
-                        Path resuelta = actual.resolve(candidata);
-                        if (Files.isRegularFile(resuelta)) {
-                            return resuelta;
-                        }
-                        actual = actual.getParent();
-                    }
-                }
-                if (Files.isRegularFile(candidata)) {
-                    return candidata;
+                Path encontrado = buscarEnRuta(base, candidata);
+                if (encontrado != null) {
+                    encontrados.add(encontrado);
                 }
             }
-            return null;
         } catch (RuntimeException e) {
-            return null;
         }
+        return encontrados;
+    }
+
+    private Path buscarEnRuta(Path base, Path candidata) {
+        if (base != null) {
+            Path actual = base;
+            while (actual != null) {
+                Path resuelta = actual.resolve(candidata);
+                if (Files.isRegularFile(resuelta)) {
+                    return resuelta;
+                }
+                if (baseCompilacion != null && actual.equals(baseCompilacion)) {
+                    break;
+                }
+                actual = actual.getParent();
+            }
+        }
+        if (Files.isRegularFile(candidata)) {
+            return candidata;
+        }
+        return null;
     }
     private Programa parsearArchivo(Path archivo, String codigo, GestorErrores gestorErrores, ContextoSemantico contexto) {
         try {
@@ -201,16 +277,18 @@ public class ServicioCompilacion {
         return new ErrorCompilacion(error.getTipo(), error.getMensaje(), error.getLinea(), error.getColumna(), archivo);
     }
 
-    private ResultadoCompilacion construirResultado(GestorErrores gestorErrores, ContextoSemantico contexto, Programa programa) {
+    private ResultadoCompilacion construirResultado(GestorErrores gestorErrores, ContextoSemantico contexto, List<ProgramaImportado> programas) {
         List<ErrorCompilacion> errores = new ArrayList<>(gestorErrores.getErrores());
         for (ErrorSemantico error : contexto.getErrores()) {
             errores.add(new ErrorCompilacion(TipoError.SEMANTICO, error.getMensaje(), error.getLinea(), error.getColumna(), error.getArchivo()));
         }
-        List<Cuadrupla> cuadruplas = List.of();
+        List<Cuadrupla> cuadruplas = new ArrayList<>();
         String codigoC = "";
         if (errores.isEmpty()) {
             ContextoC3D contextoC3D = new ContextoC3D();
-            programa.generar(contextoC3D);
+            for (ProgramaImportado programaImportado : programas) {
+                programaImportado.programa().generar(contextoC3D);
+            }
             cuadruplas = contextoC3D.getCuadruplas();
             codigoC = new GeneradorC().generar(cuadruplas);
         }
@@ -223,7 +301,7 @@ public class ServicioCompilacion {
         PiglatinParser parser = new PiglatinParser(tokens);
         configurarErrores(lexer, parser, gestorErrores);
         PiglatinParser.ProgramaContext contexto = parser.programa();
-        if (gestorErrores.hayErrores()) {
+        if (contexto == null) {
             return null;
         }
         Nodo nodo = new PiglatinAstBuilder().visit(contexto);
@@ -236,7 +314,7 @@ public class ServicioCompilacion {
         YParser parser = new YParser(tokens);
         configurarErrores(lexer, parser, gestorErrores);
         YParser.ProgramaContext contexto = parser.programa();
-        if (gestorErrores.hayErrores()) {
+        if (contexto == null) {
             return null;
         }
         Nodo nodo = new YAstBuilder(contextoSemantico).visit(contexto);
@@ -249,7 +327,7 @@ public class ServicioCompilacion {
         ZetarianoParser parser = new ZetarianoParser(tokens);
         configurarErrores(lexer, parser, gestorErrores);
         ZetarianoParser.ProgramaContext contexto = parser.programa();
-        if (gestorErrores.hayErrores()) {
+        if (contexto == null) {
             return null;
         }
         Nodo nodo = new ZetarianoAstBuilder(contextoSemantico).visit(contexto);
