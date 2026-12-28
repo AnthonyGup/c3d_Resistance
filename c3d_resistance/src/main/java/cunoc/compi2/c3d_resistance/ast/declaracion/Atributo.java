@@ -3,6 +3,7 @@ package cunoc.compi2.c3d_resistance.ast.declaracion;
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
 import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
@@ -81,6 +82,19 @@ public class Atributo extends Nodo {
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
+        if (inicializador == null) {
+            return null;
+        }
+        ResultadoC3D valor = dimensiones > 1
+                && inicializador instanceof cunoc.compi2.c3d_resistance.ast.expresion.ArregloLiteral literal
+                ? literal.generarPlano(ctx, dimensiones)
+                : inicializador.generar(ctx);
+        if (valor == null || valor.getLugar() == null) {
+            return null;
+        }
+        Operando direccion = ctx.nuevoTemporal();
+        ctx.emitir("campo", ctx.direccionVariable("this"), ctx.literal(ctx.getClaseActual() + "." + nombre), direccion);
+        ctx.emitir("[]=", valor.getLugar(), ctx.literal("0"), direccion);
         return null;
     }
 }

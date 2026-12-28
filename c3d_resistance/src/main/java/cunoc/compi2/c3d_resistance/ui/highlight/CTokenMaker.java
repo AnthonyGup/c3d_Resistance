@@ -18,6 +18,11 @@ public final class CTokenMaker extends AbstractLanguageTokenMaker {
             "printf", "scanf", "malloc", "calloc", "realloc", "free", "strlen", "strcpy", "strcmp");
 
     @Override
+    protected boolean supportsTypeNames() {
+        return false;
+    }
+
+    @Override
     protected boolean isKeyword(String word) {
         return KEYWORDS.contains(word);
     }

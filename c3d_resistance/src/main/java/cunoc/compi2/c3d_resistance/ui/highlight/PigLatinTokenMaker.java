@@ -6,10 +6,10 @@ public final class PigLatinTokenMaker extends AbstractLanguageTokenMaker {
 
     private static final Set<String> KEYWORDS = Set.of(
             "import", "esto", "series", "novus", "si", "aliter", "finis", "FINIS", "dum",
-            "facere", "per", "perge", "interrumpe", "null");
+            "facere", "per", "perge", "interrumpe", "non", "null");
 
     private static final Set<String> DATA_TYPES = Set.of(
-            "numerus", "decimalis", "littera", "textum");
+            "numerus", "decimalis", "littera", "textum", "bool");
 
     private static final Set<String> LITERALS = Set.of("verum", "falsus");
 
@@ -33,11 +33,6 @@ public final class PigLatinTokenMaker extends AbstractLanguageTokenMaker {
     @Override
     protected boolean isBuiltinFunction(String word) {
         return FUNCTIONS.contains(word);
-    }
-
-    @Override
-    protected boolean supportsBlockComments() {
-        return false;
     }
 
     @Override

@@ -23,10 +23,15 @@ public abstract class AbstractLanguageTokenMaker extends AbstractTokenMaker {
         int offset = text.offset;
         int end = offset + text.count;
         int i = offset;
-
+        boolean comentarioAbierto = false;
         if (initialTokenType == TokenTypes.COMMENT_MULTILINE && supportsBlockComments()) {
             int close = scanBlockCommentEnd(array, offset, end);
-            add(array, offset, close - 1, TokenTypes.COMMENT_MULTILINE);
+            comentarioAbierto = close < 0;
+            if (comentarioAbierto) {
+                close = end;
+            }
+            // Tambien en lineas vacias: el token de largo cero mantiene el estado de comentario.
+            addToken(array, offset, close - 1, TokenTypes.COMMENT_MULTILINE, startOffset);
             i = close;
         } else if (supportsSectionMarkers() && isSectionLine(new String(array, offset, text.count))) {
             int first = offset;
@@ -56,6 +61,10 @@ public abstract class AbstractLanguageTokenMaker extends AbstractTokenMaker {
             } else if (supportsBlockComments() && c == '/' && i + 1 < end && array[i + 1] == '*') {
                 int start = i;
                 i = scanBlockCommentEnd(array, i + 2, end);
+                comentarioAbierto = i < 0;
+                if (comentarioAbierto) {
+                    i = end;
+                }
                 add(array, start, i - 1, TokenTypes.COMMENT_MULTILINE);
             } else if (c == '/' && i + 1 < end && array[i + 1] == '/') {
                 int start = i;
@@ -139,7 +148,13 @@ public abstract class AbstractLanguageTokenMaker extends AbstractTokenMaker {
                     i++;
                 }
                 String word = new String(array, start, i - start);
-                add(array, start, i - 1, classify(word));
+                int tipo = classify(word);
+                if (tipo == TokenTypes.IDENTIFIER && supportsTypeNames() && Character.isUpperCase(word.charAt(0))) {
+                    tipo = TokenTypes.VARIABLE;
+                } else if (tipo == TokenTypes.IDENTIFIER && siguienteEsParentesis(array, i, end)) {
+                    tipo = TokenTypes.FUNCTION;
+                }
+                add(array, start, i - 1, tipo);
             } else if (isSeparator(c)) {
                 add(array, i, i, TokenTypes.SEPARATOR);
                 i++;
@@ -155,8 +170,23 @@ public abstract class AbstractLanguageTokenMaker extends AbstractTokenMaker {
             }
         }
 
-        addNullToken();
+        // Sin token nulo, la linea siguiente arranca dentro del comentario.
+        if (!comentarioAbierto) {
+            addNullToken();
+        }
         return firstToken;
+    }
+
+    /** Los nombres con mayuscula inicial se colorean como clases o estructuras. */
+    protected boolean supportsTypeNames() {
+        return true;
+    }
+
+    private boolean siguienteEsParentesis(char[] array, int index, int end) {
+        while (index < end && (array[index] == ' ' || array[index] == '\t')) {
+            index++;
+        }
+        return index < end && array[index] == '(';
     }
 
     protected int classify(String word) {
@@ -212,6 +242,7 @@ public abstract class AbstractLanguageTokenMaker extends AbstractTokenMaker {
 
     protected abstract boolean isBuiltinFunction(String word);
 
+    /** Posicion despues del cierre, o -1 si el comentario sigue en la linea siguiente. */
     private int scanBlockCommentEnd(char[] array, int index, int end) {
         while (index < end) {
             if (array[index] == '*' && index + 1 < end && array[index + 1] == '/') {
@@ -219,7 +250,7 @@ public abstract class AbstractLanguageTokenMaker extends AbstractTokenMaker {
             }
             index++;
         }
-        return end;
+        return -1;
     }
 
     private void add(char[] array, int start, int endInclusive, int type) {

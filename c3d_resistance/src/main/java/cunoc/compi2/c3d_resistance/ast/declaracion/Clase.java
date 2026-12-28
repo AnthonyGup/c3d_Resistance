@@ -65,6 +65,7 @@ public class Clase extends Nodo {
             atributo.analizar(ctx);
         }
         for (Metodo metodo : metodos) {
+            validarSobrescritura(ctx, metodo);
             metodo.analizar(ctx);
         }
         for (ConstructorDecl constructor : constructores) {
@@ -81,14 +82,30 @@ public class Clase extends Nodo {
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
         ctx.entrarClase(nombre, superclase);
+        if (constructores.isEmpty()) {
+            ConstructorDecl.generarConstructor(ctx, ctx.etiquetaConstructor(nombre, 0), List.of(), List.of(), atributos);
+        }
         for (ConstructorDecl constructor : constructores) {
-            constructor.generar(ctx);
+            constructor.generar(ctx, atributos);
         }
         for (Metodo metodo : metodos) {
             metodo.generar(ctx);
         }
         ctx.salirClase();
         return null;
+    }
+
+    private void validarSobrescritura(ContextoSemantico ctx, Metodo metodo) {
+        List<TipoSemantico> tipos = Parametro.tipos(metodo.getParametros());
+        boolean heredado = superclase != null && ctx.getTablaTipos().buscarMetodos(superclase, metodo.getNombre())
+                .stream().anyMatch(firma -> firma.coincidenciaExacta(tipos));
+        if (heredado && !metodo.isOverride()) {
+            ctx.reportar("El metodo '" + metodo.getNombre() + "' sobrescribe uno heredado y requiere @Override",
+                    metodo.getLinea(), metodo.getColumna());
+        } else if (!heredado && metodo.isOverride()) {
+            ctx.reportar("El metodo '" + metodo.getNombre() + "' tiene @Override pero no sobrescribe ninguno",
+                    metodo.getLinea(), metodo.getColumna());
+        }
     }
 
     private void validarSuperclase(ContextoSemantico ctx) {

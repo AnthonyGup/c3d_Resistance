@@ -17,6 +17,11 @@ public final class RiscVTokenMaker extends AbstractLanguageTokenMaker {
     private static final Set<String> FUNCTIONS = Set.of();
 
     @Override
+    protected boolean supportsTypeNames() {
+        return false;
+    }
+
+    @Override
     protected boolean isKeyword(String word) {
         return KEYWORDS.contains(word);
     }

@@ -13,12 +13,15 @@ import cunoc.compi2.c3d_resistance.semantico.Simbolo;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class Acceso extends Nodo {
 
     private final String nombre;
     private final List<SufijoAcceso> sufijos;
+    private final Map<SufijoAcceso, FirmaFuncion> firmasResueltas = new HashMap<>();
 
     public Acceso(String nombre, List<SufijoAcceso> sufijos, int linea, int columna) {
         super(linea, columna);
@@ -105,7 +108,7 @@ public class Acceso extends Nodo {
             }
             actual = new Destino(ctx.direccionVariable("this"), null, TipoSemantico.struct(ctx.getSuperclaseActual()));
         } else if (inicioEsLlamada) {
-            actual = llamarSinReceptor(ctx, sufijos.get(0).getArgumentos());
+            actual = llamarSinReceptor(ctx, sufijos.get(0));
             i = 1;
         } else if (nombre.equals("this")) {
             actual = destinoThis(ctx);
@@ -125,7 +128,8 @@ public class Acceso extends Nodo {
                 i = fin;
             } else if (sufijo.getTipo() == SufijoAcceso.TipoSufijo.CAMPO) {
                 if (i + 1 < sufijos.size() && sufijos.get(i + 1).getTipo() == SufijoAcceso.TipoSufijo.LLAMADA) {
-                    actual = llamarMetodo(ctx, actual, sufijo.getNombreCampo(), sufijos.get(i + 1).getArgumentos());
+                    actual = llamarMetodo(ctx, actual, sufijo.getNombreCampo(), sufijos.get(i + 1),
+                            !(nombre.equals("super") && i == 0));
                     i += 2;
                 } else {
                     actual = campo(ctx, actual, sufijo.getNombreCampo());
@@ -196,35 +200,91 @@ public class Acceso extends Nodo {
         return new Destino(null, direccion, elemento);
     }
 
-    private Destino llamarSinReceptor(ContextoC3D ctx, List<Nodo> argumentos) {
+    private Destino llamarSinReceptor(ContextoC3D ctx, SufijoAcceso llamada) {
         if (ctx.getClaseActual() != null && !ctx.esFuncionGlobal(nombre)) {
-            return llamarMetodo(ctx, destinoThis(ctx), nombre, argumentos);
+            return llamarMetodo(ctx, destinoThis(ctx), nombre, llamada, true);
         }
-        return emitirLlamada(ctx, ctx.etiquetaFuncion(nombre, argumentos.size()), null, argumentos,
-                tipoRetorno(ctx.getTablaTipos().buscarFunciones(nombre), argumentos.size()));
+        List<Nodo> argumentos = llamada.getArgumentos();
+        FirmaFuncion firma = firmaDe(llamada, ctx.getTablaTipos().buscarFunciones(nombre));
+        Operando resultado = ctx.nuevoTemporal();
+        emitirLlamada(ctx, firma == null ? ctx.etiquetaFuncion(nombre, argumentos.size()) : firma.getNombreInterno(),
+                evaluarArgumentos(ctx, null, argumentos), resultado);
+        return new Destino(resultado, null, firma == null ? null : firma.getRetorno());
     }
 
-    private Destino llamarMetodo(ContextoC3D ctx, Destino objeto, String metodo, List<Nodo> argumentos) {
+    private Destino llamarMetodo(ContextoC3D ctx, Destino objeto, String metodo, SufijoAcceso llamada,
+            boolean virtual) {
         if (objeto.tipo == null || objeto.tipo.getNombreTipo() == null) {
             return null;
         }
         String clase = objeto.tipo.getNombreTipo();
+        FirmaFuncion firma = firmaDe(llamada, ctx.getTablaTipos().buscarMetodos(clase, metodo));
+        if (firma == null) {
+            return null;
+        }
         Operando receptor = objeto.leer(ctx).getLugar();
-        return emitirLlamada(ctx, ctx.etiquetaMetodo(clase, metodo, argumentos.size()), receptor, argumentos,
-                tipoRetorno(ctx.getTablaTipos().buscarMetodos(clase, metodo), argumentos.size()));
+        List<Operando> valores = evaluarArgumentos(ctx, receptor, llamada.getArgumentos());
+        Operando resultado = ctx.nuevoTemporal();
+        Map<String, List<Integer>> sobrescritos = virtual
+                ? ctx.getTablaTipos().implementaciones(clase, firma)
+                : new HashMap<>();
+        sobrescritos.remove(firma.getNombreInterno());
+        if (sobrescritos.isEmpty()) {
+            emitirLlamada(ctx, firma.getNombreInterno(), valores, resultado);
+        } else {
+            despachar(ctx, receptor, firma.getNombreInterno(), sobrescritos, valores, resultado);
+        }
+        return new Destino(resultado, null, firma.getRetorno());
     }
 
-    private TipoSemantico tipoRetorno(List<FirmaFuncion> firmas, int cantidad) {
-        for (FirmaFuncion firma : firmas) {
-            if (firma.getCantidadParametros() == cantidad) {
-                return firma.getRetorno();
+    // Polimorfismo: la clase real del objeto (celda 0) decide a que etiqueta saltar.
+    private void despachar(ContextoC3D ctx, Operando receptor, String etiquetaBase,
+            Map<String, List<Integer>> sobrescritos, List<Operando> valores, Operando resultado) {
+        Operando claseReal = ctx.nuevoTemporal();
+        ctx.emitir("=[]", receptor, ctx.literal("0"), claseReal);
+        String fin = ctx.nuevaEtiqueta();
+        Map<String, String> ramas = new HashMap<>();
+        for (Map.Entry<String, List<Integer>> entrada : sobrescritos.entrySet()) {
+            String rama = ctx.nuevaEtiqueta();
+            ramas.put(entrada.getKey(), rama);
+            for (int id : entrada.getValue()) {
+                Operando coincide = ctx.nuevoTemporal();
+                ctx.emitir("==", claseReal, ctx.literal(String.valueOf(id)), coincide);
+                ctx.emitir("if_true", coincide, null, ctx.etiqueta(rama));
+            }
+        }
+        emitirLlamada(ctx, etiquetaBase, valores, resultado);
+        ctx.emitir("goto", null, null, ctx.etiqueta(fin));
+        for (String etiqueta : sobrescritos.keySet()) {
+            ctx.emitir("label", null, null, ctx.etiqueta(ramas.get(etiqueta)));
+            emitirLlamada(ctx, etiqueta, valores, resultado);
+            ctx.emitir("goto", null, null, ctx.etiqueta(fin));
+        }
+        ctx.emitir("label", null, null, ctx.etiqueta(fin));
+    }
+
+    private FirmaFuncion firmaDe(SufijoAcceso llamada, List<FirmaFuncion> candidatas) {
+        FirmaFuncion resuelta = firmasResueltas.get(llamada);
+        if (resuelta != null) {
+            return resuelta;
+        }
+        for (FirmaFuncion firma : candidatas) {
+            if (firma.getCantidadParametros() == llamada.getArgumentos().size()) {
+                return firma;
             }
         }
         return null;
     }
 
-    private Destino emitirLlamada(ContextoC3D ctx, String etiqueta, Operando receptor, List<Nodo> argumentos,
-            TipoSemantico retorno) {
+    private void emitirLlamada(ContextoC3D ctx, String etiqueta, List<Operando> valores, Operando resultado) {
+        // Los param se emiten juntos para que una llamada anidada no se mezcle con esta.
+        for (Operando valor : valores) {
+            ctx.emitir("param", valor, null, null);
+        }
+        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(valores.size())), resultado);
+    }
+
+    private List<Operando> evaluarArgumentos(ContextoC3D ctx, Operando receptor, List<Nodo> argumentos) {
         List<Operando> valores = new ArrayList<>();
         if (receptor != null) {
             valores.add(receptor);
@@ -235,22 +295,18 @@ public class Acceso extends Nodo {
                 valores.add(valor.getLugar());
             }
         }
-        // Los param se emiten juntos para que una llamada anidada no se mezcle con esta.
-        for (Operando valor : valores) {
-            ctx.emitir("param", valor, null, null);
-        }
-        Operando resultado = ctx.nuevoTemporal();
-        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(valores.size())), resultado);
-        return new Destino(resultado, null, retorno);
+        return valores;
     }
 
     private void generarSuperConstructor(ContextoC3D ctx) {
-        List<Nodo> argumentos = sufijos.get(0).getArgumentos();
+        SufijoAcceso llamada = sufijos.get(0);
         String superclase = ctx.getSuperclaseActual();
-        String etiqueta = superclase == null
-                ? "super_ctor"
-                : ctx.etiquetaConstructor(superclase, argumentos.size());
-        emitirLlamada(ctx, etiqueta, ctx.direccionVariable("this"), argumentos, null);
+        FirmaFuncion firma = firmasResueltas.get(llamada);
+        String etiqueta = firma != null
+                ? firma.getNombreInterno()
+                : ctx.etiquetaConstructor(superclase, llamada.getArgumentos().size());
+        emitirLlamada(ctx, etiqueta,
+                evaluarArgumentos(ctx, ctx.direccionVariable("this"), llamada.getArgumentos()), null);
     }
 
     @Override
@@ -304,6 +360,9 @@ public class Acceso extends Nodo {
             List<TipoSemantico> tiposArgumentos = analizarArgumentos(llamada.getArgumentos(), ctx);
             List<FirmaFuncion> candidatos = candidatosLlamadaLibre(ctx, nombre);
             FirmaFuncion firma = resolverLlamada(candidatos, tiposArgumentos, ctx, "la funcion '" + nombre + "'");
+            if (firma != null) {
+                firmasResueltas.put(llamada, firma);
+            }
             actual = firma == null ? null : firma.getRetorno();
             indiceSufijo = 1;
         }
@@ -324,7 +383,7 @@ public class Acceso extends Nodo {
                 }
                 if (nombre.equals("super") && indiceSufijo == 0) {
                     List<TipoSemantico> tiposArgumentos = analizarArgumentos(sufijo.getArgumentos(), ctx);
-                    actual = analizarSuperConstructor(actual, tiposArgumentos, ctx);
+                    actual = analizarSuperConstructor(sufijo, actual, tiposArgumentos, ctx);
                     indiceSufijo = indiceSufijo + 1;
                     continue;
                 }
@@ -341,7 +400,7 @@ public class Acceso extends Nodo {
             if (siguienteEsLlamada) {
                 SufijoAcceso llamada = sufijos.get(indiceSufijo + 1);
                 List<TipoSemantico> tiposArgumentos = analizarArgumentos(llamada.getArgumentos(), ctx);
-                actual = analizarMetodo(actual, sufijo.getNombreCampo(), tiposArgumentos, ctx);
+                actual = analizarMetodo(llamada, actual, sufijo.getNombreCampo(), tiposArgumentos, ctx);
                 indiceSufijo = indiceSufijo + 2;
                 continue;
             }
@@ -425,7 +484,8 @@ public class Acceso extends Nodo {
         return campo;
     }
 
-    private TipoSemantico analizarMetodo(TipoSemantico actual, String nombreMetodo, List<TipoSemantico> tiposArgumentos, ContextoSemantico ctx) {
+    private TipoSemantico analizarMetodo(SufijoAcceso llamada, TipoSemantico actual, String nombreMetodo,
+            List<TipoSemantico> tiposArgumentos, ContextoSemantico ctx) {
         if (actual == null) {
             return null;
         }
@@ -446,10 +506,12 @@ public class Acceso extends Nodo {
         if (firma == null) {
             return null;
         }
+        firmasResueltas.put(llamada, firma);
         return firma.getRetorno();
     }
 
-    private TipoSemantico analizarSuperConstructor(TipoSemantico actual, List<TipoSemantico> tiposArgumentos, ContextoSemantico ctx) {
+    private TipoSemantico analizarSuperConstructor(SufijoAcceso llamada, TipoSemantico actual,
+            List<TipoSemantico> tiposArgumentos, ContextoSemantico ctx) {
         if (actual == null || actual.getNombreTipo() == null) {
             return null;
         }
@@ -466,6 +528,7 @@ public class Acceso extends Nodo {
         if (firma == null) {
             return null;
         }
+        firmasResueltas.put(llamada, firma);
         ctx.marcarSuperConstructor();
         return TipoSemantico.de(Tipo.VOID);
     }

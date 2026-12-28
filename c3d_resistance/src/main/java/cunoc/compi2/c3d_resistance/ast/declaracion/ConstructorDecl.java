@@ -69,20 +69,57 @@ public class ConstructorDecl extends Nodo {
         return TipoSemantico.de(Tipo.VOID);
     }
 
-    @Override
-    public ResultadoC3D generar(ContextoC3D ctx) {
+    public ResultadoC3D generar(ContextoC3D ctx, List<Atributo> atributos) {
         String clase = ctx.getClaseActual();
-        String etiqueta = ctx.etiquetaConstructor(clase, parametros.size());
+        List<TipoSemantico> tipos = Parametro.tipos(parametros);
+        String etiqueta = ctx.getTablaTipos().buscarConstructores(clase).stream()
+                .filter(firma -> firma.coincidenciaExacta(tipos))
+                .map(FirmaFuncion::getNombreInterno)
+                .findFirst()
+                .orElseGet(() -> ctx.etiquetaConstructor(clase, parametros.size()));
+        generarConstructor(ctx, etiqueta, parametros, cuerpo.getSentencias(), atributos);
+        return null;
+    }
+
+    // Orden de Java: constructor del padre, valores iniciales de atributos y luego el cuerpo.
+    static void generarConstructor(ContextoC3D ctx, String etiqueta, List<Parametro> parametros,
+            List<Nodo> sentencias, List<Atributo> atributos) {
+        String clase = ctx.getClaseActual();
         ctx.emitir("label", ctx.literal(String.valueOf(parametros.size() + 1)), null, ctx.etiqueta(etiqueta));
         ctx.entrarFuncion();
         ctx.declararVariable("this", new TipoSemantico(Tipo.STRUCT, clase, 0));
         for (Parametro parametro : parametros) {
             ctx.declararVariable(parametro.getNombre(), new TipoSemantico(parametro.getTipo(), parametro.getNombreTipo(), parametro.esArreglo() ? 1 : 0));
         }
-        cuerpo.generar(ctx);
+        int inicio = 0;
+        if (!sentencias.isEmpty() && esSuperConstructor(sentencias.get(0))) {
+            sentencias.get(0).generar(ctx);
+            inicio = 1;
+        } else if (ctx.getSuperclaseActual() != null) {
+            ctx.emitir("param", ctx.direccionVariable("this"), null, null);
+            ctx.emitir("call", ctx.etiqueta(ctx.etiquetaConstructor(ctx.getSuperclaseActual(), 0)), ctx.literal("1"), null);
+        }
+        for (Atributo atributo : atributos) {
+            atributo.generar(ctx);
+        }
+        for (int i = inicio; i < sentencias.size(); i++) {
+            sentencias.get(i).generar(ctx);
+        }
         ctx.emitir("ret", null, null, null);
         ctx.salirFuncion();
-        return null;
+    }
+
+    private static boolean esSuperConstructor(Nodo sentencia) {
+        return sentencia instanceof cunoc.compi2.c3d_resistance.ast.sentencia.Llamada llamada
+                && llamada.getAcceso().getNombre().equals("super")
+                && !llamada.getAcceso().getSufijos().isEmpty()
+                && llamada.getAcceso().getSufijos().get(0).getTipo()
+                        == cunoc.compi2.c3d_resistance.ast.expresion.SufijoAcceso.TipoSufijo.LLAMADA;
+    }
+
+    @Override
+    public ResultadoC3D generar(ContextoC3D ctx) {
+        return generar(ctx, List.of());
     }
 
     private void validarSuperConstructor(ContextoSemantico ctx) {

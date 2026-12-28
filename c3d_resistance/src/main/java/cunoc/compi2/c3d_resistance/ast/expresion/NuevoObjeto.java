@@ -7,6 +7,7 @@ import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
 import cunoc.compi2.c3d_resistance.semantico.InfoClase;
+import cunoc.compi2.c3d_resistance.semantico.TablaTipos;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import java.util.ArrayList;
 import java.util.List;
@@ -15,17 +16,12 @@ public class NuevoObjeto extends Nodo {
 
     private final String nombreClase;
     private final List<Nodo> argumentos;
-    private int tamanoObjeto;
+    private FirmaFuncion constructorElegido;
 
     public NuevoObjeto(String nombreClase, List<Nodo> argumentos, int linea, int columna) {
         super(linea, columna);
         this.nombreClase = nombreClase;
         this.argumentos = List.copyOf(argumentos);
-        this.tamanoObjeto = 1;
-    }
-
-    public int getTamanoObjeto() {
-        return tamanoObjeto;
     }
 
     public String getNombreClase() {
@@ -47,10 +43,6 @@ public class NuevoObjeto extends Nodo {
             ctx.reportar("La clase '" + nombreClase + "' no existe", getLinea(), getColumna());
             return null;
         }
-        tamanoObjeto = infoClase.getAtributos().size();
-        if (tamanoObjeto == 0) {
-            tamanoObjeto = 1;
-        }
         List<FirmaFuncion> constructores = ctx.getTablaTipos().buscarConstructores(nombreClase);
         if (constructores.isEmpty()) {
             if (!tiposArgumentos.isEmpty()) {
@@ -66,14 +58,17 @@ public class NuevoObjeto extends Nodo {
         if (constructor == null) {
             return null;
         }
+        constructorElegido = constructor;
         return TipoSemantico.struct(nombreClase);
     }
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
+        TablaTipos tipos = ctx.getTablaTipos();
         Operando objeto = ctx.nuevoTemporal();
         ctx.emitir("=", ctx.heap(), null, objeto);
-        ctx.emitir("+", ctx.heap(), ctx.literal(String.valueOf(tamanoObjeto)), ctx.heap());
+        ctx.emitir("+", ctx.heap(), ctx.literal(String.valueOf(tipos.tamanoObjeto(nombreClase))), ctx.heap());
+        ctx.emitir("[]=", ctx.literal(String.valueOf(tipos.idClase(nombreClase))), ctx.literal("0"), objeto);
         List<Operando> valores = new ArrayList<>();
         valores.add(objeto);
         for (Nodo argumento : argumentos) {
@@ -86,7 +81,9 @@ public class NuevoObjeto extends Nodo {
             ctx.emitir("param", valor, null, null);
         }
         int total = argumentos.size() + 1;
-        String etiqueta = ctx.etiquetaConstructor(nombreClase, argumentos.size());
+        String etiqueta = constructorElegido != null
+                ? constructorElegido.getNombreInterno()
+                : ctx.etiquetaConstructor(nombreClase, argumentos.size());
         ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(total)), null);
         return new ResultadoC3D(objeto, TipoSemantico.struct(nombreClase));
     }
@@ -107,7 +104,7 @@ public class NuevoObjeto extends Nodo {
         }
         List<FirmaFuncion> compatibles = new ArrayList<>();
         for (FirmaFuncion constructor : constructores) {
-            if (constructor.compatible(tiposArgumentos)) {
+            if (constructor.compatible(tiposArgumentos, ctx.getTablaTipos())) {
                 compatibles.add(constructor);
             }
         }

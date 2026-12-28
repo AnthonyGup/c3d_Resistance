@@ -61,9 +61,6 @@ public class Binaria extends Nodo {
                 ctx.reportar("El operador '" + operador + "' requiere operandos numericos", getLinea(), getColumna());
                 return null;
             }
-            if (operador.equals("/")) {
-                return TipoSemantico.de(Tipo.DECIMALIS);
-            }
             if (tipoIzquierda.getTipo() == Tipo.DECIMALIS || tipoDerecha.getTipo() == Tipo.DECIMALIS) {
                 return TipoSemantico.de(Tipo.DECIMALIS);
             }
@@ -142,6 +139,10 @@ public class Binaria extends Nodo {
         }
         ctx.emitir(operacion, izqOp, derOp, temporal);
         TipoSemantico tipo = tipoResultado(izq.getTipo(), der.getTipo());
+        // Entre enteros la division trunca; en C los temporales son double.
+        if (operador.equals("/") && tipo != null && tipo.getTipo() != Tipo.DECIMALIS) {
+            ctx.emitir("a_int", temporal, null, temporal);
+        }
         return new ResultadoC3D(temporal, tipo);
     }
 
@@ -195,9 +196,6 @@ public class Binaria extends Nodo {
         if (operador.equals("<") || operador.equals(">") || operador.equals("<=") || operador.equals(">=")
                 || operador.equals("==") || operador.equals("!=") || operador.equals("&&") || operador.equals("||")) {
             return TipoSemantico.de(Tipo.BOOL);
-        }
-        if (operador.equals("/")) {
-            return TipoSemantico.de(Tipo.DECIMALIS);
         }
         if (tipoIzquierda != null && tipoDerecha != null) {
             if (tipoIzquierda.getTipo() == Tipo.DECIMALIS || tipoDerecha.getTipo() == Tipo.DECIMALIS) {

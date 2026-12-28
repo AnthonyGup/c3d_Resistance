@@ -43,6 +43,14 @@ public class Parametro extends Nodo {
         return new TipoSemantico(tipo, nombreTipo, dimensiones);
     }
 
+    /** Mismos tipos con los que el builder registra la firma. */
+    public static java.util.List<cunoc.compi2.c3d_resistance.semantico.TipoSemantico> tipos(java.util.List<Parametro> parametros) {
+        return parametros.stream()
+                .map(p -> new cunoc.compi2.c3d_resistance.semantico.TipoSemantico(
+                        p.getTipo(), p.getNombreTipo(), p.esArreglo() ? 1 : 0))
+                .toList();
+    }
+
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
         if (tipo == Tipo.STRUCT) {

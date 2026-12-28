@@ -91,7 +91,12 @@ public class Metodo extends Nodo {
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
         String clase = ctx.getClaseActual();
-        String etiquetaMetodo = ctx.etiquetaMetodo(clase, nombre, parametros.size());
+        java.util.List<TipoSemantico> tiposParametros = Parametro.tipos(parametros);
+        String etiquetaMetodo = ctx.getTablaTipos().buscarMetodos(clase, nombre).stream()
+                .filter(firma -> firma.coincidenciaExacta(tiposParametros))
+                .map(cunoc.compi2.c3d_resistance.semantico.FirmaFuncion::getNombreInterno)
+                .findFirst()
+                .orElseGet(() -> ctx.etiquetaMetodo(clase, nombre, parametros.size()));
         ctx.emitir("label", ctx.literal(String.valueOf(parametros.size() + 1)), null, ctx.etiqueta(etiquetaMetodo));
         ctx.entrarFuncion();
         ctx.declararVariable("this", new TipoSemantico(Tipo.STRUCT, clase, 0));

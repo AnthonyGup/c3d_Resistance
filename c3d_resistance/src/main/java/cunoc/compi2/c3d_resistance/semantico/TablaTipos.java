@@ -118,6 +118,62 @@ public class TablaTipos {
         return null;
     }
 
+    /** Identificador que cada objeto guarda en su primera celda para el despacho dinamico. */
+    public int idClase(String nombre) {
+        return new ArrayList<>(clases.keySet()).indexOf(nombre) + 1;
+    }
+
+    // Primero la clase raiz, para que los atributos heredados conserven su posicion en las hijas.
+    private List<InfoClase> cadenaHerencia(String nombreClase) {
+        List<InfoClase> cadena = new ArrayList<>();
+        Set<String> visitadas = new HashSet<>();
+        InfoClase clase = clases.get(nombreClase);
+        while (clase != null && visitadas.add(clase.getNombre())) {
+            cadena.add(0, clase);
+            clase = clase.getSuperclase() == null ? null : clases.get(clase.getSuperclase());
+        }
+        return cadena;
+    }
+
+    public int tamanoObjeto(String nombreClase) {
+        int tamano = 1;
+        for (InfoClase clase : cadenaHerencia(nombreClase)) {
+            tamano += clase.getAtributos().size();
+        }
+        return tamano;
+    }
+
+    public int offsetAtributo(String nombreClase, String atributo) {
+        int base = 1;
+        int encontrado = 0;
+        for (InfoClase clase : cadenaHerencia(nombreClase)) {
+            int posicion = new ArrayList<>(clase.getAtributos().keySet()).indexOf(atributo);
+            if (posicion >= 0) {
+                encontrado = base + posicion;
+            }
+            base += clase.getAtributos().size();
+        }
+        return encontrado;
+    }
+
+    /** Etiqueta que atiende la firma en la clase o sus hijas, con los ids de clase que la usan. */
+    public Map<String, List<Integer>> implementaciones(String nombreClase, FirmaFuncion firma) {
+        Map<String, List<Integer>> resultado = new LinkedHashMap<>();
+        for (String subclase : clases.keySet()) {
+            if (!esSubtipo(subclase, nombreClase)) {
+                continue;
+            }
+            for (FirmaFuncion candidata : buscarMetodos(subclase, firma.getNombre())) {
+                if (candidata.mismaFirma(firma)) {
+                    resultado.computeIfAbsent(candidata.getNombreInterno(), k -> new ArrayList<>())
+                            .add(idClase(subclase));
+                    break;
+                }
+            }
+        }
+        return resultado;
+    }
+
     public InfoEstructura buscarEstructura(String nombre) {
         return estructuras.get(nombre);
     }

@@ -57,7 +57,15 @@ public class LiteralEstructura extends Nodo {
 
         List<Nodo> campos = ctx.getCamposEstructura(nombreTipo);
         int tamano = Math.max(valores.size(), campos == null ? 1 : campos.size());
+        // Un literal de clase deja la celda 0 para el identificador de clase.
+        int inicio = ctx.getTablaTipos().buscarClase(nombreTipo) == null ? 0 : 1;
+        if (inicio == 1) {
+            tamano = ctx.getTablaTipos().tamanoObjeto(nombreTipo);
+        }
         ctx.emitir("+", heap, ctx.literal(String.valueOf(tamano)), heap);
+        if (inicio == 1) {
+            ctx.emitir("[]=", ctx.literal(String.valueOf(ctx.getTablaTipos().idClase(nombreTipo))), ctx.literal("0"), base);
+        }
 
         for (int i = 0; i < valores.size(); i++) {
             Nodo valorNodo = valores.get(i);
@@ -65,7 +73,7 @@ public class LiteralEstructura extends Nodo {
             if (valor == null || valor.getLugar() == null) {
                 continue;
             }
-            Operando indice = ctx.literal(String.valueOf(i));
+            Operando indice = ctx.literal(String.valueOf(inicio + i));
             ctx.emitir("[]=", valor.getLugar(), indice, base);
         }
 

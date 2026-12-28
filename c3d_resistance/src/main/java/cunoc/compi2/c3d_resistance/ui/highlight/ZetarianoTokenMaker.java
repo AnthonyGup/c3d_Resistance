@@ -6,6 +6,7 @@ public final class ZetarianoTokenMaker extends AbstractLanguageTokenMaker {
 
     private static final Set<String> KEYWORDS = Set.of(
             "class", "extends", "public", "private", "protected", "void", "new", "this", "super",
+            "package", "import",
             "if", "else", "switch", "case", "default", "break", "continue", "for", "while", "do",
             "return");
 

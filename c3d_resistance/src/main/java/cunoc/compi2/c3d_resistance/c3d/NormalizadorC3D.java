@@ -1,14 +1,11 @@
 package cunoc.compi2.c3d_resistance.c3d;
 
-import cunoc.compi2.c3d_resistance.semantico.InfoClase;
 import cunoc.compi2.c3d_resistance.semantico.InfoEstructura;
 import cunoc.compi2.c3d_resistance.semantico.TablaTipos;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -143,7 +140,7 @@ public class NormalizadorC3D {
         emitir("goto", null, null, c.getArg1());
         emitir("label", null, null, etq(etiquetaRetorno));
 
-        if (!"0".equals(offsetDestino)) {
+        if (esAccesoMarco(destino)) {
             Operando indiceDestino = indiceMarco(strideMaximo - 1);
             Operando offset = temp();
             emitir("=s", indiceDestino, null, offset);
@@ -281,29 +278,14 @@ public class NormalizadorC3D {
         int punto = clave.indexOf('.');
         String clase = punto >= 0 ? clave.substring(0, punto) : null;
         String campo = punto >= 0 ? clave.substring(punto + 1) : clave;
-        int offset = clase == null ? 0 : calcularOffsetCampo(clase, campo, new HashSet<>());
+        int offset = clase == null ? 0 : calcularOffsetCampo(clase, campo);
         offsetsCampos.put(clave, offset);
         return offset;
     }
 
-    private int calcularOffsetCampo(String nombreClase, String campo, Set<String> visitadas) {
-        if (!visitadas.add(nombreClase)) {
-            return 0;
-        }
-        InfoClase clase = tablaTipos.buscarClase(nombreClase);
-        if (clase != null) {
-            int desplazamiento = 0;
-            for (String atributo : clase.getAtributos().keySet()) {
-                if (atributo.equals(campo)) {
-                    return desplazamiento;
-                }
-                desplazamiento++;
-            }
-            String superclase = clase.getSuperclase();
-            if (superclase != null) {
-                return desplazamiento + calcularOffsetCampo(superclase, campo, visitadas);
-            }
-            return 0;
+    private int calcularOffsetCampo(String nombreClase, String campo) {
+        if (tablaTipos.buscarClase(nombreClase) != null) {
+            return tablaTipos.offsetAtributo(nombreClase, campo);
         }
         InfoEstructura estructura = tablaTipos.buscarEstructura(nombreClase);
         if (estructura != null) {

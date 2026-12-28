@@ -9,7 +9,9 @@ import java.io.InputStream;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
+import org.fife.ui.rsyntaxtextarea.SyntaxScheme;
 import org.fife.ui.rsyntaxtextarea.Theme;
+import org.fife.ui.rsyntaxtextarea.TokenTypes;
 
 public final class ThemeManager {
 
@@ -91,6 +93,32 @@ public final class ThemeManager {
         area.setBackground(dark ? new Color(0x1E1F22) : new Color(0xFFFFFF));
         area.setForeground(dark ? new Color(0xD4D4D4) : new Color(0x1F2328));
         area.setCaretColor(dark ? new Color(0xE6E6E6) : new Color(0x1F2328));
+        colorearTokens(area.getSyntaxScheme(), dark);
+        area.repaint();
+    }
+
+    // Paleta propia para los tokens que clasifica nuestro lexer.
+    private static void colorearTokens(SyntaxScheme esquema, boolean dark) {
+        pintar(esquema, dark ? 0xC586C0 : 0x8B1FA9, TokenTypes.RESERVED_WORD);
+        pintar(esquema, dark ? 0x569CD6 : 0x0550AE, TokenTypes.DATA_TYPE);
+        pintar(esquema, dark ? 0x4EC9B0 : 0x007A6C, TokenTypes.VARIABLE);
+        pintar(esquema, dark ? 0xDCDCAA : 0x8A5A00, TokenTypes.FUNCTION);
+        pintar(esquema, dark ? 0x4FC1FF : 0x1A4FD6, TokenTypes.LITERAL_BOOLEAN);
+        pintar(esquema, dark ? 0xCE9178 : 0x1A7F37,
+                TokenTypes.LITERAL_STRING_DOUBLE_QUOTE, TokenTypes.LITERAL_CHAR);
+        pintar(esquema, dark ? 0xB5CEA8 : 0xB35900,
+                TokenTypes.LITERAL_NUMBER_DECIMAL_INT, TokenTypes.LITERAL_NUMBER_FLOAT);
+        pintar(esquema, dark ? 0x6A9955 : 0x6E7781, TokenTypes.COMMENT_EOL, TokenTypes.COMMENT_MULTILINE);
+        pintar(esquema, dark ? 0xD7BA7D : 0xBC4C00, TokenTypes.ANNOTATION, TokenTypes.PREPROCESSOR);
+        pintar(esquema, dark ? 0xD4D4D4 : 0x1F2328,
+                TokenTypes.IDENTIFIER, TokenTypes.OPERATOR, TokenTypes.SEPARATOR);
+        pintar(esquema, dark ? 0xF44747 : 0xCF222E, TokenTypes.ERROR_STRING_DOUBLE, TokenTypes.ERROR_CHAR);
+    }
+
+    private static void pintar(SyntaxScheme esquema, int color, int... tokens) {
+        for (int token : tokens) {
+            esquema.getStyle(token).foreground = new Color(color);
+        }
     }
 
     public static Color lineHighlight(boolean dark) {
