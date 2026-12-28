@@ -12,6 +12,7 @@ import java.nio.file.Path;
 import java.util.function.Consumer;
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
+import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
@@ -27,6 +28,8 @@ public final class CodeViewerPanel extends JPanel {
     private final RTextScrollPane scrollPane;
     private final String defaultFileName;
     private final String primaryLabel;
+    private final JPanel actions;
+    private JButton secondaryButton;
     private Runnable onPrimaryAction;
     private Consumer<String> onStatus;
 
@@ -50,7 +53,7 @@ public final class CodeViewerPanel extends JPanel {
         JLabel titleLabel = new JLabel(title);
         titleLabel.setFont(new Font("Segoe UI", Font.BOLD, 12));
 
-        JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
         actions.setOpaque(false);
         actions.add(smallButton("Copiar", Icons.copy(), this::copyToClipboard));
         actions.add(smallButton("Guardar", Icons.download(), this::saveToFile));
@@ -79,6 +82,19 @@ public final class CodeViewerPanel extends JPanel {
 
     public void setOnPrimaryAction(Runnable onPrimaryAction) {
         this.onPrimaryAction = onPrimaryAction;
+    }
+
+    public void setOnSecondaryAction(String texto, Icon icono, Runnable onSecondaryAction) {
+        if (secondaryButton != null) {
+            actions.remove(secondaryButton);
+        }
+        Runnable accion = onSecondaryAction == null
+                ? () -> status(texto + " estará disponible al conectar el backend.")
+                : onSecondaryAction;
+        secondaryButton = smallButton(texto, icono == null ? Icons.run() : icono, accion);
+        actions.add(secondaryButton);
+        actions.revalidate();
+        actions.repaint();
     }
 
     public void setOnStatus(Consumer<String> onStatus) {

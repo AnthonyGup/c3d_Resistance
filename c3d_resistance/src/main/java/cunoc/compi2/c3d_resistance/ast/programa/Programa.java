@@ -42,16 +42,24 @@ public class Programa extends Nodo {
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
+        generarDeclaraciones(ctx);
+        generarSentencias(ctx);
+        return null;
+    }
+
+    public void generarDeclaraciones(ContextoC3D ctx) {
         for (Nodo nodo : sentencias) {
             if (esDeclaracion(nodo)) {
                 nodo.generar(ctx);
             }
         }
+    }
+
+    public void generarSentencias(ContextoC3D ctx) {
         for (Nodo nodo : sentencias) {
             if (!esDeclaracion(nodo)) {
                 nodo.generar(ctx);
             }
         }
-        return null;
     }
 }

@@ -57,17 +57,14 @@ public class Decremento extends Nodo {
             return null;
         }
         if (objetivo.esCampoSimple()) {
-            Operando base;
-            if (objetivo.getNombre().equals("this")) {
-                base = ctx.direccionVariable("this");
-            } else {
-                base = ctx.direccionVariable(objetivo.getNombre());
-            }
+            String nombreBase = objetivo.getNombre();
+            Operando base = ctx.direccionVariable(nombreBase.equals("this") || !ctx.tieneVariable(nombreBase) ? "this" : nombreBase);
             Operando actual = ctx.nuevoTemporal();
-            ctx.emitir("get", base, ctx.literal(objetivo.getSufijos().get(0).getNombreCampo()), actual);
+            String campo = ctx.etiquetaCampo(nombreBase, objetivo.getSufijos().get(0).getNombreCampo());
+            ctx.emitir("get", base, ctx.literal(campo), actual);
             Operando nuevo = ctx.nuevoTemporal();
             ctx.emitir("-", actual, ctx.literal("1"), nuevo);
-            ctx.emitir("set", base, ctx.literal(objetivo.getSufijos().get(0).getNombreCampo()), nuevo);
+            ctx.emitir("set", base, ctx.literal(campo), nuevo);
             return null;
         }
         if (objetivo.esIndiceEncadenado()) {

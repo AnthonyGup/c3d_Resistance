@@ -63,7 +63,9 @@ public class Seleccion extends Nodo {
                 continue;
             }
             Operando temporal = ctx.nuevoTemporal();
-            ctx.emitir("==", valorSeleccion.getLugar(), valorCaso.getLugar(), temporal);
+            boolean texto = valorSeleccion.getTipo() != null
+                    && valorSeleccion.getTipo().getTipo() == cunoc.compi2.c3d_resistance.ast.Tipo.TEXTUM;
+            ctx.emitir(texto ? "streq" : "==", valorSeleccion.getLugar(), valorCaso.getLugar(), temporal);
             String etiquetaSiguiente = ctx.nuevaEtiqueta();
             ctx.emitir("if_false", temporal, null, ctx.etiqueta(etiquetaSiguiente));
             caso.getBloque().generar(ctx);

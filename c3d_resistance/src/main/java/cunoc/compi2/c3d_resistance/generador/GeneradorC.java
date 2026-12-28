@@ -1,152 +1,182 @@
 package cunoc.compi2.c3d_resistance.generador;
 
-import cunoc.compi2.c3d_resistance.c3d.Cuadrupla;
-import cunoc.compi2.c3d_resistance.c3d.Operando;
-import cunoc.compi2.c3d_resistance.c3d.TipoOperando;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import cunoc.compi2.c3d_resistance.c3d.Cuadrupla;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.TipoOperando;
 
 public class GeneradorC {
 
+    private static final Set<String> BINARIOS = Set.of(
+            "+", "-", "*", "/", "%",
+            "==", "!=", "<", "<=", ">", ">=", "&&", "||"
+    );
+
     public String generar(List<Cuadrupla> cuadruplas) {
-        StringBuilder c = new StringBuilder();
-        c.append("#include <stdio.h>\n");
-        c.append("#include <math.h>\n");
-        c.append("\n");
-        c.append("double stack[100000];\n");
-        c.append("double heap[100000];\n");
-        c.append("int P;\n");
-        c.append("int H;\n");
-        c.append("\n");
-        List<String> temporales = recolectarTemporales(cuadruplas);
-        for (String temporal : temporales) {
-            c.append("double ");
-            c.append(temporal);
-            c.append(";\n");
+        List<String> lineas = new ArrayList<>();
+        lineas.add("#include <stdio.h>");
+        lineas.add("#include <math.h>");
+        lineas.add("");
+        lineas.add("double stack[1000000];");
+        lineas.add("double heap[1000000];");
+        lineas.add("int P;");
+        lineas.add("int H;");
+        lineas.add("int R;");
+        lineas.add("double A0;");
+        for (String temporal : recolectarTemporales(cuadruplas)) {
+            lineas.add("double " + temporal + ";");
         }
-        if (!temporales.isEmpty()) {
-            c.append("\n");
-        }
-        c.append("int main(void) {\n");
-        c.append("    P = 0;\n");
-        c.append("    H = 0;\n");
-        if (cuadruplas != null) {
-            for (Cuadrupla cuadrupla : cuadruplas) {
-                String linea = generarLinea(cuadrupla);
-                if (linea.isEmpty()) {
-                    continue;
-                }
-                if (esEtiqueta(cuadrupla)) {
-                    c.append(linea);
-                    c.append("\n");
-                } else {
-                    c.append("    ");
-                    c.append(linea);
-                    c.append("\n");
-                }
+        lineas.add("char c3d_char;");
+        lineas.add("");
+        lineas.add("int main(void) {");
+        lineas.add("    P = 0;");
+        lineas.add("    H = 0;");
+        lineas.add("    R = 0;");
+        lineas.add("    A0 = 0;");
+        Set<String> etiquetasDefinidas = new HashSet<>();
+        for (Cuadrupla c : cuadruplas) {
+            if ("label".equals(c.getOperacion()) && c.getResultado() != null
+                    && c.getResultado().getValor() != null && !c.getResultado().getValor().isBlank()) {
+                etiquetasDefinidas.add(c.getResultado().getValor());
             }
         }
-        c.append("    return 0;\n");
-        c.append("}\n");
-        return c.toString();
+        for (Cuadrupla c : cuadruplas) {
+            String objetivo = etiquetaObjetivo(c);
+            if (objetivo != null && !etiquetasDefinidas.contains(objetivo)) {
+                lineas.add("    " + objetivo + ":;");
+                etiquetasDefinidas.add(objetivo);
+            }
+            lineas.add("    " + traducir(c) + ";");
+        }
+        lineas.add("    L0:;");
+        lineas.add("    return 0;");
+        lineas.add("}");
+        return String.join("\n", lineas) + "\n";
     }
 
-    private boolean esEtiqueta(Cuadrupla cuadrupla) {
-        String op = cuadrupla.getOperacion() == null ? "" : cuadrupla.getOperacion();
-        return op.equals("label");
-    }
+    private String traducir(Cuadrupla c) {
+        String op = c.getOperacion() == null ? "" : c.getOperacion();
 
-    private String generarLinea(Cuadrupla cuadrupla) {
-        String op = cuadrupla.getOperacion() == null ? "" : cuadrupla.getOperacion();
-        String a1 = valor(cuadrupla.getArg1());
-        String a2 = valor(cuadrupla.getArg2());
-        String res = valor(cuadrupla.getResultado());
         if (op.equals("label")) {
-            return destino(res) + ":";
+            return destino(c.getResultado()) + ":";
         }
         if (op.equals("goto")) {
-            return "goto " + destino(res) + ";";
+            return "goto " + destino(c.getResultado());
         }
         if (op.equals("if_false")) {
-            return "if (" + a1 + " == 0) goto " + destino(res) + ";";
+            return "if (" + valor(c.getArg1()) + " == 0) goto " + destino(c.getResultado());
         }
         if (op.equals("if_true")) {
-            return "if (" + a1 + " != 0) goto " + destino(res) + ";";
+            return "if (" + valor(c.getArg1()) + " != 0) goto " + destino(c.getResultado());
         }
-        if (op.startsWith("if") && op.length() > 2) {
-            String rel = op.substring(2);
-            return "if (" + a1 + " " + rel + " " + a2 + ") goto " + destino(res) + ";";
+        if (op.equals("ret_if")) {
+            return "if (R == " + valor(c.getArg1()) + ") goto " + destino(c.getResultado());
         }
-        if (op.equals("if")) {
-            return "if (" + a1 + " != 0) goto " + destino(res) + ";";
+        if (op.startsWith("if") && op.length() > 2 && BINARIOS.contains(op.substring(2))) {
+            String relacion = op.substring(2);
+            return "if (" + valor(c.getArg1()) + " " + relacion + " " + valor(c.getArg2()) + ") goto " + destino(c.getResultado());
         }
         if (op.equals("=")) {
-            return res + " = " + a1 + ";";
+            return valor(c.getResultado()) + " = " + valor(c.getArg1());
         }
-        if (op.equals("uminus") || op.equals("menos")) {
-            return res + " = -" + a1 + ";";
+        if (op.equals("=s")) {
+            return valor(c.getResultado()) + " = stack[(int)" + valor(c.getArg1()) + "]";
         }
-        if (op.equals("!")) {
-            return res + " = !" + a1 + ";";
+        if (op.equals("s=")) {
+            return "stack[(int)" + valor(c.getResultado()) + "] = " + valor(c.getArg1());
+        }
+        if (op.equals("=h")) {
+            return valor(c.getResultado()) + " = heap[(int)" + valor(c.getArg1()) + "]";
+        }
+        if (op.equals("h=")) {
+            return "heap[(int)" + valor(c.getResultado()) + "] = " + valor(c.getArg1());
         }
         if (op.equals("print_c")) {
-            return "printf(\"%c\", (char)((int)" + a1 + "));";
+            return "printf(\"%c\", (char)((int)" + valor(c.getArg1()) + "))";
         }
         if (op.equals("print_d")) {
-            return "printf(\"%d\", (int)" + a1 + ");";
+            return "printf(\"%d\", (int)" + valor(c.getArg1()) + ")";
         }
         if (op.equals("print_f")) {
-            return "printf(\"%f\", (double)" + a1 + ");";
+            return "printf(\"%f\", " + valor(c.getArg1()) + ")";
         }
         if (op.equals("print_int")) {
-            return "printf(\"%d\", (int)" + a1 + ");";
+            return "printf(\"%d\", (int)" + valor(c.getArg1()) + ")";
         }
         if (op.equals("print_float")) {
-            return "printf(\"%f\", (double)" + a1 + ");";
+            return "printf(\"%f\", (double)" + valor(c.getArg1()) + ")";
         }
         if (op.equals("print_char")) {
-            return "printf(\"%c\", (char)((int)" + a1 + "));";
-        }
-        if (op.equals("print_str")) {
-            return "printf(\"%s\", " + a1 + ");";
+            return "printf(\"%c\", (char)((int)" + valor(c.getArg1()) + "))";
         }
         if (op.equals("read_int")) {
-            return "scanf(\"%lf\", &" + res + ");";
+            return "scanf(\"%lf\", &" + valor(c.getResultado()) + ")";
         }
         if (op.equals("read_float")) {
-            return "scanf(\"%lf\", &" + res + ");";
+            return "scanf(\"%lf\", &" + valor(c.getResultado()) + ")";
         }
         if (op.equals("read_char")) {
-            return "scanf(\" %c\", (char*)&" + res + ");";
+            return "scanf(\" %c\", &c3d_char), " + valor(c.getResultado()) + " = c3d_char";
         }
-        if (op.equals("=[]")) {
-            return res + " = heap[(int)(" + a1 + " + " + a2 + ")];";
+        if (op.equals("a_int")) {
+            return valor(c.getResultado()) + " = (int)" + valor(c.getArg1());
         }
-        if (op.equals("[]=")) {
-            return "heap[(int)(" + res + " + " + a2 + ")] = " + a1 + ";";
+        if (op.equals("mod")) {
+            return valor(c.getResultado()) + " = (int)" + valor(c.getArg1()) + " % (int)" + valor(c.getArg2());
         }
-        if (esBinario(op)) {
-            return res + " = " + a1 + " " + op + " " + a2 + ";";
+        if (op.equals("!")) {
+            return valor(c.getResultado()) + " = !(" + valor(c.getArg1()) + ")";
         }
-        return "";
+        if (op.equals("uminus")) {
+            return valor(c.getResultado()) + " = -(" + valor(c.getArg1()) + ")";
+        }
+        if (BINARIOS.contains(op)) {
+            return valor(c.getResultado()) + " = " + valor(c.getArg1()) + " " + op + " " + valor(c.getArg2());
+        }
+        return "/* op no soportada: " + op + " */";
     }
 
-    private boolean esBinario(String op) {
-        return op.equals("+")
-                || op.equals("-")
-                || op.equals("*")
-                || op.equals("/")
-                || op.equals("%")
-                || op.equals("==")
-                || op.equals("!=")
-                || op.equals("<")
-                || op.equals("<=")
-                || op.equals(">")
-                || op.equals(">=")
-                || op.equals("&&")
-                || op.equals("||");
+    private String etiquetaObjetivo(Cuadrupla c) {
+        String op = c.getOperacion() == null ? "" : c.getOperacion();
+        boolean esSalto = op.equals("goto") || op.equals("if_false") || op.equals("if_true")
+                || op.equals("ret_if")
+                || (op.startsWith("if") && op.length() > 2 && BINARIOS.contains(op.substring(2)));
+        if (!esSalto) {
+            return null;
+        }
+        Operando target = c.getResultado();
+        if (target == null || target.getValor() == null || target.getValor().isBlank()) {
+            return null;
+        }
+        return target.getValor();
+    }
+
+    private String destino(Operando operando) {
+        if (operando == null || operando.getValor() == null || operando.getValor().isBlank()) {
+            return "L0";
+        }
+        return operando.getValor();
+    }
+
+    private String valor(Operando operando) {
+        if (operando == null || operando.getValor() == null || operando.getValor().isBlank()) {
+            return "-";
+        }
+        String v = operando.getValor();
+        if (operando.getTipo() == TipoOperando.TEMPORAL) {
+            return v.replace(':', '_');
+        }
+        if (operando.getTipo() == TipoOperando.VARIABLE) {
+            if (v.equals("P") || v.equals("H") || v.equals("R") || v.equals("A0")) {
+                return v;
+            }
+            return v.replace(':', '_');
+        }
+        return v;
     }
 
     private List<String> recolectarTemporales(List<Cuadrupla> cuadruplas) {
@@ -169,30 +199,9 @@ public class GeneradorC {
         if (operando.getTipo() != TipoOperando.TEMPORAL) {
             return;
         }
-        if (operando.getValor() == null) {
-            return;
-        }
-        if (operando.getValor().isBlank()) {
+        if (operando.getValor() == null || operando.getValor().isBlank()) {
             return;
         }
         nombres.add(operando.getValor());
     }
-
-    private String destino(String valor) {
-        if (valor == null || valor.isBlank() || valor.equals("-")) {
-            return "L0";
-        }
-        return valor;
-    }
-
-    private String valor(Operando operando) {
-        if (operando == null) {
-            return "-";
-        }
-        if (operando.getValor() == null) {
-            return "-";
-        }
-        return operando.getValor();
-    }
 }
-

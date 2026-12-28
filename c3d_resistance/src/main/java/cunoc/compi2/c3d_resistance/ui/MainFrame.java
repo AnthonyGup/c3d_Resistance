@@ -16,6 +16,7 @@ import cunoc.compi2.c3d_resistance.ui.panels.ProjectExplorerPanel;
 import cunoc.compi2.c3d_resistance.ui.panels.StatusBar;
 import cunoc.compi2.c3d_resistance.ui.theme.ThemeManager;
 import cunoc.compi2.c3d_resistance.ui.util.Icons;
+import cunoc.compi2.c3d_resistance.ui.util.ServicioC;
 import cunoc.compi2.c3d_resistance.ui.workspace.WorkspaceManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -42,6 +43,7 @@ import javax.swing.JPanel;
 import javax.swing.JSplitPane;
 import javax.swing.JToolBar;
 import javax.swing.KeyStroke;
+import javax.swing.SwingWorker;
 import javax.swing.UIManager;
 import javax.swing.border.MatteBorder;
 import org.fife.ui.rsyntaxtextarea.RSyntaxTextArea;
@@ -80,6 +82,8 @@ public final class MainFrame extends JFrame {
         editorTabs = new EditorTabsPanel(false, statusBar::setCaret,
                 this::openFolderAction, this::newFileAction, this::showAbout);
         outputPanel = new OutputPanel(false, this::navigateTo);
+        outputPanel.setOnCActions(this::compilarCAction, this::ejecutarCAction);
+        outputPanel.setStatusConsumer(statusBar::setMessage);
         servicioCompilacion = new ServicioCompilacion();
 
         buildUi();
@@ -407,7 +411,7 @@ public final class MainFrame extends JFrame {
                 return;
             }
             outputPanel.getLog().success("Analisis semantico completado.");
-            outputPanel.selectTab(4);
+            outputPanel.selectTab(1);
             statusBar.setMessage("Analisis semantico completado: " + name);
         } catch (RuntimeException ex) {
             String mensaje = ex.getMessage();
@@ -418,6 +422,86 @@ public final class MainFrame extends JFrame {
             outputPanel.getProblems().setProblems(List.of(new ProblemsPanel.Problem("Compilación", name, mensaje, 0, 0)));
             outputPanel.selectTab(0);
             statusBar.setMessage("Error interno al compilar: " + name);
+        }
+    }
+
+    private void compilarCAction() {
+        String codigo = outputPanel.getCViewer().getContent();
+        if (codigo == null || codigo.isBlank()) {
+            outputPanel.getLog().warning("No hay código C para compilar.");
+            outputPanel.selectTab(1);
+            return;
+        }
+        outputPanel.getLog().info("Compilando código C...");
+        outputPanel.selectTab(1);
+        new SwingWorker<ServicioC.Resultado, Void>() {
+            @Override
+            protected ServicioC.Resultado doInBackground() {
+                return ServicioC.compilar(codigo);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    registrarResultadoC(get(), "Compilación de C", false);
+                } catch (Exception e) {
+                    outputPanel.getLog().error("Error al compilar código C: " + e.getMessage());
+                }
+            }
+        }.execute();
+    }
+
+    private void ejecutarCAction() {
+        String codigo = outputPanel.getCViewer().getContent();
+        if (codigo == null || codigo.isBlank()) {
+            outputPanel.getLog().warning("No hay código C para ejecutar.");
+            outputPanel.selectTab(1);
+            return;
+        }
+        outputPanel.getLog().info("Ejecutando código C...");
+        outputPanel.selectTab(1);
+        new SwingWorker<ServicioC.Resultado, Void>() {
+            @Override
+            protected ServicioC.Resultado doInBackground() {
+                return ServicioC.ejecutar(codigo);
+            }
+
+            @Override
+            protected void done() {
+                try {
+                    registrarResultadoC(get(), "Ejecución de C", true);
+                } catch (Exception e) {
+                    outputPanel.getLog().error("Error al ejecutar código C: " + e.getMessage());
+                }
+            }
+        }.execute();
+    }
+
+    private void registrarResultadoC(ServicioC.Resultado resultado, String etiqueta, boolean mostrarSalida) {
+        if (!resultado.exito()) {
+            outputPanel.getLog().error(etiqueta + " fallida: " + resultado.mensaje());
+            if (!resultado.salida().isBlank()) {
+                escribirSalidaC(resultado.salida());
+            }
+            statusBar.setMessage(etiqueta + " fallida.");
+            return;
+        }
+        outputPanel.getLog().success(etiqueta + " completada.");
+        if (!resultado.salida().isBlank()) {
+            if (mostrarSalida) {
+                escribirSalidaC(resultado.salida());
+            } else {
+                outputPanel.getLog().info(resultado.salida().strip());
+            }
+        }
+        statusBar.setMessage(etiqueta + " completada.");
+    }
+
+    private void escribirSalidaC(String salida) {
+        for (String linea : salida.split("\n", -1)) {
+            if (!linea.isBlank()) {
+                outputPanel.getLog().info(linea);
+            }
         }
     }
 

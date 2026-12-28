@@ -5,6 +5,10 @@ import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.ast.builders.PiglatinAstBuilder;
 import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
 import cunoc.compi2.c3d_resistance.c3d.Cuadrupla;
+import cunoc.compi2.c3d_resistance.c3d.NormalizadorC3D;
+import cunoc.compi2.c3d_resistance.c3d.NormalizadorCadenas;
+import cunoc.compi2.c3d_resistance.c3d.Operando;
+import cunoc.compi2.c3d_resistance.c3d.TipoOperando;
 import cunoc.compi2.c3d_resistance.generador.GeneradorC;
 import cunoc.compi2.c3d_resistance.ast.builders.YAstBuilder;
 import cunoc.compi2.c3d_resistance.ast.builders.ZetarianoAstBuilder;
@@ -334,15 +338,34 @@ public class ServicioCompilacion {
         }
         List<Cuadrupla> cuadruplas = new ArrayList<>();
         String codigoC = "";
+        int strideMaximo = 64;
+        List<Cuadrupla> cuadruplasCrudas = List.of();
         if (errores.isEmpty()) {
-            ContextoC3D contextoC3D = new ContextoC3D();
+            ContextoC3D contextoC3D = new ContextoC3D(contexto.getTablaTipos());
             for (ProgramaImportado programaImportado : programas) {
-                programaImportado.programa().generar(contextoC3D);
+                programaImportado.programa().generarDeclaraciones(contextoC3D);
             }
-            cuadruplas = contextoC3D.getCuadruplas();
+            Operando heap = new Operando(TipoOperando.VARIABLE, "H");
+            for (String cadena : contextoC3D.getCadenas()) {
+                for (int i = 0; i < cadena.length(); i++) {
+                    contextoC3D.emitir("h=", contextoC3D.literal(String.valueOf((int) cadena.charAt(i))), null, heap);
+                    contextoC3D.emitir("+", heap, contextoC3D.literal("1"), heap);
+                }
+                contextoC3D.emitir("h=", contextoC3D.literal("0"), null, heap);
+                contextoC3D.emitir("+", heap, contextoC3D.literal("1"), heap);
+            }
+            contextoC3D.emitir("label", null, null, contextoC3D.etiqueta("__main__"));
+            for (ProgramaImportado programaImportado : programas) {
+                programaImportado.programa().generarSentencias(contextoC3D);
+            }
+            contextoC3D.emitir("ret", null, null, null);
+            cuadruplasCrudas = contextoC3D.getCuadruplas();
+            strideMaximo = contextoC3D.getStrideMaximo();
+            List<Cuadrupla> expandidas = new NormalizadorCadenas().normalizar(cuadruplasCrudas);
+            cuadruplas = new NormalizadorC3D(contexto.getTablaTipos(), strideMaximo).normalizar(expandidas);
             codigoC = new GeneradorC().generar(cuadruplas);
         }
-        return new ResultadoCompilacion(errores, construirFilasSimbolos(contexto), construirFilasTipos(contexto), cuadruplas, codigoC);
+        return new ResultadoCompilacion(errores, construirFilasSimbolos(contexto), construirFilasTipos(contexto), cuadruplas, cuadruplasCrudas, codigoC, strideMaximo);
     }
 
     private Programa parsearPiglatin(String codigo, GestorErrores gestorErrores) {

@@ -11,10 +11,16 @@ import java.util.List;
 public class Imprimir extends Nodo {
 
     private final List<Nodo> expresiones;
+    private final boolean saltoLinea;
 
     public Imprimir(List<Nodo> expresiones, int linea, int columna) {
+        this(expresiones, linea, columna, true);
+    }
+
+    public Imprimir(List<Nodo> expresiones, int linea, int columna, boolean saltoLinea) {
         super(linea, columna);
         this.expresiones = List.copyOf(expresiones);
+        this.saltoLinea = saltoLinea;
     }
 
     public List<Nodo> getExpresiones() {
@@ -41,10 +47,15 @@ public class Imprimir extends Nodo {
             if (tipo != null && tipo.getTipo() == Tipo.DECIMALIS) {
                 operacion = "print_f";
             }
-            if (tipo != null && (tipo.getTipo() == Tipo.TEXTUM || tipo.getTipo() == Tipo.LITTERA)) {
+            if (tipo != null && tipo.getTipo() == Tipo.TEXTUM) {
+                operacion = "print_str";
+            } else if (tipo != null && tipo.getTipo() == Tipo.LITTERA) {
                 operacion = "print_c";
             }
             ctx.emitir(operacion, valor.getLugar(), null, null);
+        }
+        if (saltoLinea) {
+            ctx.emitir("print_c", ctx.literal("10"), null, null);
         }
         return null;
     }

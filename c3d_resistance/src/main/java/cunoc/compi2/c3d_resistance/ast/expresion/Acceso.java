@@ -231,6 +231,10 @@ public class Acceso extends Nodo {
     }
 
     private ResultadoC3D generarLlamadaSimple(ContextoC3D ctx) {
+        boolean metodoImplicito = ctx.getClaseActual() != null && !ctx.esFuncionGlobal(nombre);
+        if (metodoImplicito) {
+            ctx.emitir("param", ctx.direccionVariable("this"), null, null);
+        }
         List<Nodo> argumentos = sufijos.get(0).getArgumentos();
         for (Nodo argumento : argumentos) {
             ResultadoC3D valor = argumento.generar(ctx);
@@ -239,18 +243,19 @@ public class Acceso extends Nodo {
             }
         }
         Operando destino = ctx.nuevoTemporal();
-        String etiqueta = nombre;
-        if (ctx.getClaseActual() != null && !ctx.esFuncionGlobal(nombre)) {
-            etiqueta = ctx.getClaseActual() + "_" + nombre;
-        }
-        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(argumentos.size())), destino);
+        String etiqueta = metodoImplicito
+                ? ctx.etiquetaMetodo(ctx.getClaseActual(), nombre, argumentos.size())
+                : ctx.etiquetaFuncion(nombre, argumentos.size());
+        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(argumentos.size() + (metodoImplicito ? 1 : 0))), destino);
         return new ResultadoC3D(destino, null);
     }
 
     private ResultadoC3D generarLlamadaMetodoSimple(ContextoC3D ctx) {
         String metodo = sufijos.get(0).getNombreCampo();
         Operando receptor = null;
-        if (!nombre.equals("super")) {
+        if (nombre.equals("super")) {
+            ctx.emitir("param", ctx.direccionVariable("this"), null, null);
+        } else {
             if (nombre.equals("this")) {
                 receptor = ctx.direccionVariable("this");
             } else {
@@ -270,32 +275,17 @@ public class Acceso extends Nodo {
                 ctx.emitir("param", valor.getLugar(), null, null);
             }
         }
-        int total = argumentos.size();
-        if (!nombre.equals("super")) {
-            total = total + 1;
-        }
-        String etiqueta = metodo;
+        String clase = null;
         if (nombre.equals("super")) {
-            String superclase = ctx.getSuperclaseActual();
-            if (superclase != null) {
-                etiqueta = superclase + "_" + metodo;
-            }
+            clase = ctx.getSuperclaseActual();
         } else {
-            String clase = null;
-            if (nombre.equals("this")) {
-                clase = ctx.getClaseActual();
-            } else {
-                TipoSemantico tipo = ctx.tipoVariable(nombre);
-                if (tipo != null && tipo.getNombreTipo() != null) {
-                    clase = tipo.getNombreTipo();
-                }
-            }
-            if (clase != null) {
-                etiqueta = clase + "_" + metodo;
-            }
+            clase = ctx.claseDe(nombre);
         }
+        String etiqueta = clase == null
+                ? metodo
+                : ctx.etiquetaMetodo(clase, metodo, argumentos.size());
         Operando destino = ctx.nuevoTemporal();
-        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(total)), destino);
+        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(argumentos.size() + 1)), destino);
         return new ResultadoC3D(destino, null);
     }
 
@@ -309,30 +299,24 @@ public class Acceso extends Nodo {
             }
         }
         int total = argumentos.size() + 1;
-        String etiqueta = "super_ctor";
         String superclase = ctx.getSuperclaseActual();
-        if (superclase != null) {
-            etiqueta = superclase + "_ctor";
-        }
+        String etiqueta = superclase == null
+                ? "super_ctor"
+                : ctx.etiquetaConstructor(superclase, argumentos.size());
         ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(total)), null);
         return null;
     }
 
     private ResultadoC3D generarCampoSimple(ContextoC3D ctx) {
-        Operando base = null;
-        if (nombre.equals("this")) {
-            base = ctx.direccionVariable("this");
-        } else {
-            Operando direccion = ctx.direccionVariable(nombre);
-            if (direccion != null) {
-                base = direccion;
-            } else {
-                base = ctx.variable(nombre);
-            }
+        String nombreBase = nombre;
+        if (nombreBase.equals("this") || !ctx.tieneVariable(nombreBase)) {
+            nombreBase = "this";
         }
+        Operando base = ctx.direccionVariable(nombreBase);
         Operando temporal = ctx.nuevoTemporal();
-        ctx.emitir("get", base, ctx.literal(sufijos.get(0).getNombreCampo()), temporal);
-        return new ResultadoC3D(temporal, null);
+        ctx.emitir("get", base, ctx.literal(ctx.etiquetaCampo(nombreBase, sufijos.get(0).getNombreCampo())), temporal);
+        TipoSemantico tipoCampo = ctx.getTablaTipos().buscarCampo(new TipoSemantico(cunoc.compi2.c3d_resistance.ast.Tipo.STRUCT, ctx.claseDe(nombreBase), 0), sufijos.get(0).getNombreCampo());
+        return new ResultadoC3D(temporal, tipoCampo);
     }
 
     @Override

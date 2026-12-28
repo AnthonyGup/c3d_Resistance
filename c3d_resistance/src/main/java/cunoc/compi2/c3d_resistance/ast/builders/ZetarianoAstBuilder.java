@@ -260,7 +260,7 @@ public class ZetarianoAstBuilder extends ZetarianoBaseVisitor<Nodo> {
         expresiones.add(visit(ctx.expresion()));
         int linea = obtenerLinea(ctx);
         int columna = obtenerColumna(ctx);
-        return new Imprimir(expresiones, linea, columna);
+        return new Imprimir(expresiones, linea, columna, ctx.PRINTLN() != null);
     }
 
     @Override

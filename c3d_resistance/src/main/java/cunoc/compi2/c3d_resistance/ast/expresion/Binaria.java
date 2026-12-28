@@ -111,7 +111,36 @@ public class Binaria extends Nodo {
             return null;
         }
         Operando temporal = ctx.nuevoTemporal();
-        ctx.emitir(operador, izq.getLugar(), der.getLugar(), temporal);
+        String operacion = operador;
+        Operando izqOp = izq.getLugar();
+        Operando derOp = der.getLugar();
+        boolean izqTexto = izq.getTipo() != null && izq.getTipo().getTipo() == Tipo.TEXTUM && !izq.getTipo().esArreglo();
+        boolean derTexto = der.getTipo() != null && der.getTipo().getTipo() == Tipo.TEXTUM && !der.getTipo().esArreglo();
+        if (izqTexto && derTexto) {
+            if (operador.equals("+")) {
+                operacion = "concat";
+            } else if (operador.equals("==")) {
+                operacion = "streq";
+            } else if (operador.equals("!=")) {
+                operacion = "strne";
+            }
+        } else if ((izqTexto || derTexto) && operador.equals("+")) {
+            if (!izqTexto) {
+                Operando convertido = ctx.nuevoTemporal();
+                ctx.emitir("to_str", izqOp, null, convertido);
+                izqOp = convertido;
+            }
+            if (!derTexto) {
+                Operando convertido = ctx.nuevoTemporal();
+                ctx.emitir("to_str", derOp, null, convertido);
+                derOp = convertido;
+            }
+            operacion = "concat";
+        }
+        if (operador.equals("%")) {
+            operacion = "mod";
+        }
+        ctx.emitir(operacion, izqOp, derOp, temporal);
         TipoSemantico tipo = tipoResultado(izq.getTipo(), der.getTipo());
         return new ResultadoC3D(temporal, tipo);
     }

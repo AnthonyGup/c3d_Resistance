@@ -82,7 +82,8 @@ public class NuevoObjeto extends Nodo {
             }
         }
         int total = argumentos.size() + 1;
-        ctx.emitir("call", ctx.etiqueta(nombreClase + "_ctor"), ctx.literal(String.valueOf(total)), null);
+        String etiqueta = ctx.etiquetaConstructor(nombreClase, argumentos.size());
+        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(total)), null);
         return new ResultadoC3D(objeto, TipoSemantico.struct(nombreClase));
     }
 

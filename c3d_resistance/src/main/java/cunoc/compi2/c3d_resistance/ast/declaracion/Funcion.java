@@ -71,13 +71,15 @@ public class Funcion extends Nodo {
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
+        String etiqueta = ctx.etiquetaFuncion(nombre, parametros.size());
         ctx.registrarFuncionGlobal(nombre);
-        ctx.emitir("label", null, null, ctx.etiqueta(nombre));
+        ctx.emitir("label", ctx.literal(String.valueOf(parametros.size())), null, ctx.etiqueta(etiqueta));
         ctx.entrarFuncion();
         for (Parametro parametro : parametros) {
             ctx.declararVariable(parametro.getNombre(), new TipoSemantico(parametro.getTipo(), parametro.getNombreTipo(), parametro.esArreglo() ? 1 : 0));
         }
         cuerpo.generar(ctx);
+        ctx.emitir("ret", ctx.literal("0"), null, null);
         ctx.salirFuncion();
         return null;
     }

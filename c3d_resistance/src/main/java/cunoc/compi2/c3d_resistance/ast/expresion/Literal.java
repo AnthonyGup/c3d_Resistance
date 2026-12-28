@@ -41,12 +41,33 @@ public class Literal extends Nodo {
                 valorC3D = "0";
             }
         }
-        if (tipo == Tipo.TEXTUM && valor != null && valor.length() >= 2) {
-            valorC3D = String.valueOf((int) valor.charAt(1));
+        if (tipo == Tipo.TEXTUM) {
+            return new ResultadoC3D(ctx.registrarCadena(valor), TipoSemantico.de(tipo));
+        }
+        if (tipo == Tipo.LITTERA && valor != null && valor.length() >= 2) {
+            valorC3D = String.valueOf((int) decodificarCaracter(valor));
         }
         if (tipo == Tipo.NULO) {
             valorC3D = "0";
         }
         return new ResultadoC3D(ctx.literal(valorC3D), TipoSemantico.de(tipo));
+    }
+
+    private char decodificarCaracter(String valor) {
+        char c = valor.charAt(1);
+        if (c == '\\' && valor.length() >= 3) {
+            char siguiente = valor.charAt(2);
+            return switch (siguiente) {
+                case 'n' -> '\n';
+                case 't' -> '\t';
+                case 'r' -> '\r';
+                case '0' -> '\0';
+                case '\\' -> '\\';
+                case '\'' -> '\'';
+                case '"' -> '"';
+                default -> siguiente;
+            };
+        }
+        return c;
     }
 }

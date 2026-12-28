@@ -1,6 +1,9 @@
 package cunoc.compi2.c3d_resistance.c3d;
 
+import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
 import cunoc.compi2.c3d_resistance.semantico.Pila;
+import cunoc.compi2.c3d_resistance.semantico.TablaTipos;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -19,14 +22,23 @@ public class ContextoC3D {
     private final Map<String, Integer> offsetsVariables;
     private final Map<String, TipoSemantico> tiposVariables;
     private final java.util.Set<String> funcionesGlobales;
-    private int contadorTemporales;
+    private final TablaTipos tablaTipos;
+    private final List<String> cadenas;
     private int contadorEtiquetas;
     private int siguienteOffset;
+    private int strideMaximo;
+    private int posicionCadena;
     private String ambitoActual;
     private String claseActual;
     private String superclaseActual;
 
     public ContextoC3D() {
+        this(new TablaTipos());
+    }
+
+    public ContextoC3D(TablaTipos tablaTipos) {
+        this.tablaTipos = tablaTipos == null ? new TablaTipos() : tablaTipos;
+        this.cadenas = new ArrayList<>();
         this.cuadruplas = new ArrayList<>();
         this.etiquetasSalidaCiclo = new Pila<>();
         this.etiquetasInicioCiclo = new Pila<>();
@@ -37,15 +49,106 @@ public class ContextoC3D {
         this.offsetsVariables = new HashMap<>();
         this.tiposVariables = new HashMap<>();
         this.funcionesGlobales = new java.util.HashSet<>();
-        this.contadorTemporales = 0;
         this.contadorEtiquetas = 0;
         this.siguienteOffset = 0;
+        this.strideMaximo = 2;
+        this.posicionCadena = 0;
         this.ambitoActual = "global";
     }
 
+    public TablaTipos getTablaTipos() {
+        return tablaTipos;
+    }
+
+    public List<String> getCadenas() {
+        return List.copyOf(cadenas);
+    }
+
+    public int getStrideMaximo() {
+        return Math.max(strideMaximo, siguienteOffset + 2);
+    }
+
+    public Operando registrarCadena(String valor) {
+        String decodificada = decodificarTextum(valor);
+        int inicio = posicionCadena;
+        cadenas.add(decodificada);
+        posicionCadena += decodificada.length() + 1;
+        return literal(String.valueOf(inicio));
+    }
+
+    private String decodificarTextum(String valor) {
+        if (valor == null || valor.length() < 2) {
+            return "";
+        }
+        int inicio = valor.charAt(0) == '"' ? 1 : 0;
+        int fin = valor.charAt(valor.length() - 1) == '"' ? valor.length() - 1 : valor.length();
+        StringBuilder sb = new StringBuilder();
+        for (int i = inicio; i < fin; i++) {
+            char c = valor.charAt(i);
+            if (c == '\\' && i + 1 < fin) {
+                char siguiente = valor.charAt(++i);
+                switch (siguiente) {
+                    case 'n' -> sb.append('\n');
+                    case 't' -> sb.append('\t');
+                    case 'r' -> sb.append('\r');
+                    case '0' -> sb.append('\0');
+                    case '\\' -> sb.append('\\');
+                    case '"' -> sb.append('"');
+                    case '\'' -> sb.append('\'');
+                    default -> sb.append(siguiente);
+                }
+            } else {
+                sb.append(c);
+            }
+        }
+        return sb.toString();
+    }
+
+    public String etiquetaFuncion(String nombre, int cantidadParametros) {
+        for (FirmaFuncion firma : tablaTipos.buscarFunciones(nombre)) {
+            if (firma.getCantidadParametros() == cantidadParametros) {
+                return firma.getNombreInterno();
+            }
+        }
+        return nombre + "_" + cantidadParametros;
+    }
+
+    public String etiquetaMetodo(String clase, String nombre, int cantidadParametros) {
+        for (FirmaFuncion firma : tablaTipos.buscarMetodos(clase, nombre)) {
+            if (firma.getCantidadParametros() == cantidadParametros) {
+                return firma.getNombreInterno();
+            }
+        }
+        return clase + "_" + nombre + "_" + cantidadParametros;
+    }
+
+    public String claseDe(String nombre) {
+        TipoSemantico tipo = tiposVariables.get(nombre);
+        if (tipo == null && claseActual != null) {
+            tipo = tablaTipos.buscarCampo(new TipoSemantico(Tipo.STRUCT, claseActual, 0), nombre);
+        }
+        return tipo == null ? null : tipo.getNombreTipo();
+    }
+
+    public String etiquetaCampo(String nombreBase, String nombreCampo) {
+        String clase = claseDe(nombreBase);
+        return clase == null ? nombreCampo : clase + "." + nombreCampo;
+    }
+
+    public String etiquetaConstructor(String clase, int cantidadParametros) {
+        for (FirmaFuncion firma : tablaTipos.buscarConstructores(clase)) {
+            if (firma.getCantidadParametros() == cantidadParametros) {
+                return firma.getNombreInterno();
+            }
+        }
+        return clase + "_ctor_" + cantidadParametros;
+    }
+
     public Operando nuevoTemporal() {
-        contadorTemporales = contadorTemporales + 1;
-        return new Operando(TipoOperando.TEMPORAL, "t" + contadorTemporales);
+        int offset = siguienteOffset;
+        siguienteOffset = siguienteOffset + 1;
+        strideMaximo = Math.max(strideMaximo, siguienteOffset + 2);
+        return direccionStack(offset);
     }
 
     public String nuevaEtiqueta() {
@@ -82,6 +185,7 @@ public class ContextoC3D {
         int offset = siguienteOffset;
         offsetsVariables.put(nombre, offset);
         siguienteOffset = siguienteOffset + 1;
+        strideMaximo = Math.max(strideMaximo, siguienteOffset + 2);
         return direccionStack(offset);
     }
 
@@ -215,6 +319,7 @@ public class ContextoC3D {
     }
 
     public void salirFuncion() {
+        strideMaximo = Math.max(strideMaximo, siguienteOffset + 2);
         if (!variablesGuardadas.estaVacia()) {
             Map<String, Integer> guardadas = variablesGuardadas.desapilar();
             offsetsVariables.clear();

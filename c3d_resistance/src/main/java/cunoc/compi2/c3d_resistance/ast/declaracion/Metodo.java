@@ -90,17 +90,20 @@ public class Metodo extends Nodo {
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
-        String etiquetaMetodo = nombre;
-        if (ctx.getClaseActual() != null) {
-            etiquetaMetodo = ctx.getClaseActual() + "_" + nombre;
-        }
-        ctx.emitir("label", null, null, ctx.etiqueta(etiquetaMetodo));
+        String clase = ctx.getClaseActual();
+        String etiquetaMetodo = ctx.etiquetaMetodo(clase, nombre, parametros.size());
+        ctx.emitir("label", ctx.literal(String.valueOf(parametros.size() + 1)), null, ctx.etiqueta(etiquetaMetodo));
         ctx.entrarFuncion();
-        ctx.declararVariable("this", new TipoSemantico(Tipo.STRUCT, ctx.getClaseActual(), 0));
+        ctx.declararVariable("this", new TipoSemantico(Tipo.STRUCT, clase, 0));
         for (Parametro parametro : parametros) {
             ctx.declararVariable(parametro.getNombre(), new TipoSemantico(parametro.getTipo(), parametro.getNombreTipo(), parametro.esArreglo() ? 1 : 0));
         }
         cuerpo.generar(ctx);
+        if (tipoRetorno == Tipo.VOID) {
+            ctx.emitir("ret", null, null, null);
+        } else {
+            ctx.emitir("ret", ctx.literal("0"), null, null);
+        }
         ctx.salirFuncion();
         return null;
     }

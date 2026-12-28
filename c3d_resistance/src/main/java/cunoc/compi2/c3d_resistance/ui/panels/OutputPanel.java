@@ -79,6 +79,11 @@ public final class OutputPanel extends JPanel {
         }
     }
 
+    public void setOnCActions(Runnable onCompilar, Runnable onEjecutar) {
+        cViewer.setOnPrimaryAction(onCompilar);
+        cViewer.setOnSecondaryAction("Ejecutar", Icons.run(), onEjecutar);
+    }
+
     public void setStatusConsumer(Consumer<String> onStatus) {
         cViewer.setOnStatus(onStatus);
         riscvViewer.setOnStatus(onStatus);

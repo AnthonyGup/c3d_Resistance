@@ -63,15 +63,11 @@ public class Leer extends Nodo {
             return null;
         }
         if (objetivo.esCampoSimple()) {
-            Operando base;
-            if (objetivo.getNombre().equals("this")) {
-                base = ctx.direccionVariable("this");
-            } else {
-                base = ctx.direccionVariable(objetivo.getNombre());
-            }
+            String nombreBase = objetivo.getNombre();
+            Operando base = ctx.direccionVariable(nombreBase.equals("this") || !ctx.tieneVariable(nombreBase) ? "this" : nombreBase);
             Operando valor = ctx.nuevoTemporal();
             ctx.emitir(operacion, null, null, valor);
-            ctx.emitir("set", base, ctx.literal(objetivo.getSufijos().get(0).getNombreCampo()), valor);
+            ctx.emitir("set", base, ctx.literal(ctx.etiquetaCampo(nombreBase, objetivo.getSufijos().get(0).getNombreCampo())), valor);
             return null;
         }
         if (objetivo.esIndiceEncadenado()) {

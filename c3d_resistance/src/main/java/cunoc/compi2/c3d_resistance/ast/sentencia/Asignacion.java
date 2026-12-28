@@ -76,18 +76,9 @@ public class Asignacion extends Nodo {
             return null;
         }
         if (objetivo.esCampoSimple()) {
-            Operando base = null;
-            if (objetivo.getNombre().equals("this")) {
-                base = ctx.direccionVariable("this");
-            } else {
-                Operando direccion = ctx.direccionVariable(objetivo.getNombre());
-                if (direccion != null) {
-                    base = direccion;
-                } else {
-                    base = ctx.variable(objetivo.getNombre());
-                }
-            }
-            ctx.emitir("set", base, ctx.literal(objetivo.getSufijos().get(0).getNombreCampo()), origen.getLugar());
+            String nombreBase = objetivo.getNombre();
+            Operando base = ctx.direccionVariable(nombreBase.equals("this") || !ctx.tieneVariable(nombreBase) ? "this" : nombreBase);
+            ctx.emitir("set", base, ctx.literal(ctx.etiquetaCampo(nombreBase, objetivo.getSufijos().get(0).getNombreCampo())), origen.getLugar());
             return null;
         }
         ResultadoC3D destino = objetivo.generar(ctx);

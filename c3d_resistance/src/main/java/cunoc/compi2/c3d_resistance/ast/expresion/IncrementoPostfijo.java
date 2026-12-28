@@ -56,18 +56,15 @@ public class IncrementoPostfijo extends Nodo {
             return new ResultadoC3D(original, null);
         }
         if (objetivo.esCampoSimple()) {
-            Operando base;
-            if (objetivo.getNombre().equals("this")) {
-                base = ctx.direccionVariable("this");
-            } else {
-                base = ctx.direccionVariable(objetivo.getNombre());
-            }
+            String nombreBase = objetivo.getNombre();
+            Operando base = ctx.direccionVariable(nombreBase.equals("this") || !ctx.tieneVariable(nombreBase) ? "this" : nombreBase);
+            String campo = ctx.etiquetaCampo(nombreBase, objetivo.getSufijos().get(0).getNombreCampo());
             Operando original = ctx.nuevoTemporal();
-            ctx.emitir("get", base, ctx.literal(objetivo.getSufijos().get(0).getNombreCampo()), original);
+            ctx.emitir("get", base, ctx.literal(campo), original);
             Operando actualizado = ctx.nuevoTemporal();
             String op = incremento ? "+" : "-";
             ctx.emitir(op, original, ctx.literal("1"), actualizado);
-            ctx.emitir("set", base, ctx.literal(objetivo.getSufijos().get(0).getNombreCampo()), actualizado);
+            ctx.emitir("set", base, ctx.literal(campo), actualizado);
             return new ResultadoC3D(original, null);
         }
         if (objetivo.esIndiceEncadenado()) {

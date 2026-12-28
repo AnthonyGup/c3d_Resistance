@@ -71,17 +71,16 @@ public class ConstructorDecl extends Nodo {
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
-        String etiqueta = nombre + "_ctor";
-        if (ctx.getClaseActual() != null) {
-            etiqueta = ctx.getClaseActual() + "_ctor";
-        }
-        ctx.emitir("label", null, null, ctx.etiqueta(etiqueta));
+        String clase = ctx.getClaseActual();
+        String etiqueta = ctx.etiquetaConstructor(clase, parametros.size());
+        ctx.emitir("label", ctx.literal(String.valueOf(parametros.size() + 1)), null, ctx.etiqueta(etiqueta));
         ctx.entrarFuncion();
-        ctx.declararVariable("this", new TipoSemantico(Tipo.STRUCT, ctx.getClaseActual(), 0));
+        ctx.declararVariable("this", new TipoSemantico(Tipo.STRUCT, clase, 0));
         for (Parametro parametro : parametros) {
             ctx.declararVariable(parametro.getNombre(), new TipoSemantico(parametro.getTipo(), parametro.getNombreTipo(), parametro.esArreglo() ? 1 : 0));
         }
         cuerpo.generar(ctx);
+        ctx.emitir("ret", null, null, null);
         ctx.salirFuncion();
         return null;
     }
