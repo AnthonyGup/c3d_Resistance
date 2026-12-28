@@ -94,9 +94,7 @@ public class ArregloLiteral extends Nodo {
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
         Operando base = ctx.nuevoTemporal();
-        Operando heap = ctx.heap();
-        ctx.emitir("=", heap, null, base);
-        ctx.emitir("+", heap, ctx.literal(String.valueOf(valores.size())), heap);
+        ctx.emitir("=", ctx.heap(), null, base);
         TipoSemantico tipoElemento = null;
         for (int i = 0; i < valores.size(); i++) {
             Nodo valorNodo = valores.get(i);
@@ -109,8 +107,9 @@ public class ArregloLiteral extends Nodo {
             }
             Operando indice = ctx.nuevoTemporal();
             ctx.emitir("+", base, ctx.literal(String.valueOf(i)), indice);
-            ctx.emitir("[]=", valor.getLugar(), indice, base);
+            ctx.emitir("h=", valor.getLugar(), null, indice);
         }
+        ctx.emitir("+", base, ctx.literal(String.valueOf(valores.size())), ctx.heap());
         TipoSemantico tipoArreglo = null;
         if (tipoElemento != null) {
             tipoArreglo = TipoSemantico.arreglo(tipoElemento.getTipo(), tipoElemento.getNombreTipo(), tipoElemento.getDimensiones() + 1);

@@ -65,7 +65,7 @@ public class ContextoC3D {
     }
 
     public int getStrideMaximo() {
-        return Math.max(strideMaximo, siguienteOffset + 2);
+        return Math.max(strideMaximo, siguienteOffset + 4);
     }
 
     public Operando registrarCadena(String valor) {
@@ -147,7 +147,7 @@ public class ContextoC3D {
     public Operando nuevoTemporal() {
         int offset = siguienteOffset;
         siguienteOffset = siguienteOffset + 1;
-        strideMaximo = Math.max(strideMaximo, siguienteOffset + 2);
+        strideMaximo = Math.max(strideMaximo, siguienteOffset + 4);
         return direccionStack(offset);
     }
 
@@ -185,7 +185,7 @@ public class ContextoC3D {
         int offset = siguienteOffset;
         offsetsVariables.put(nombre, offset);
         siguienteOffset = siguienteOffset + 1;
-        strideMaximo = Math.max(strideMaximo, siguienteOffset + 2);
+        strideMaximo = Math.max(strideMaximo, siguienteOffset + 4);
         return direccionStack(offset);
     }
 
@@ -319,7 +319,7 @@ public class ContextoC3D {
     }
 
     public void salirFuncion() {
-        strideMaximo = Math.max(strideMaximo, siguienteOffset + 2);
+        strideMaximo = Math.max(strideMaximo, siguienteOffset + 4);
         if (!variablesGuardadas.estaVacia()) {
             Map<String, Integer> guardadas = variablesGuardadas.desapilar();
             offsetsVariables.clear();

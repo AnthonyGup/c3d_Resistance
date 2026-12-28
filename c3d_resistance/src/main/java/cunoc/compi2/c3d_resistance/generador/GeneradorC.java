@@ -19,7 +19,6 @@ public class GeneradorC {
     public String generar(List<Cuadrupla> cuadruplas) {
         List<String> lineas = new ArrayList<>();
         lineas.add("#include <stdio.h>");
-        lineas.add("#include <math.h>");
         lineas.add("");
         lineas.add("double stack[1000000];");
         lineas.add("double heap[1000000];");
@@ -34,7 +33,6 @@ public class GeneradorC {
         lineas.add("");
         lineas.add("int main(void) {");
         lineas.add("    P = 0;");
-        lineas.add("    H = 0;");
         lineas.add("    R = 0;");
         lineas.add("    A0 = 0;");
         Set<String> etiquetasDefinidas = new HashSet<>();
@@ -68,6 +66,9 @@ public class GeneradorC {
             return "goto " + destino(c.getResultado());
         }
         if (op.equals("if_false")) {
+            if (c.getArg2() != null && c.getArg2().getValor() != null && !c.getArg2().getValor().isBlank()) {
+                return "if (" + valor(c.getArg1()) + " >= " + valor(c.getArg2()) + ") goto " + destino(c.getResultado());
+            }
             return "if (" + valor(c.getArg1()) + " == 0) goto " + destino(c.getResultado());
         }
         if (op.equals("if_true")) {

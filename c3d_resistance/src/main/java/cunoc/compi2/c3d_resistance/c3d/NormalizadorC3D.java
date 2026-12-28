@@ -98,7 +98,6 @@ public class NormalizadorC3D {
         emitir("label", null, null, c.getResultado());
         if (c.getResultado() != null && "__main__".equals(c.getResultado().getValor())) {
             emitir("=", lit(String.valueOf(strideMaximo)), null, P);
-            emitir("=", lit("0"), null, H);
             return;
         }
         if (c.getArg1() != null && c.getArg1().getTipo() == TipoOperando.LITERAL) {

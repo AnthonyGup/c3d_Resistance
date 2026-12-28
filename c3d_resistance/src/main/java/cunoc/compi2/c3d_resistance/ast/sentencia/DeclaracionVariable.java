@@ -2,11 +2,13 @@ package cunoc.compi2.c3d_resistance.ast.sentencia;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.ast.expresion.NuevoArreglo;
 import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
 import cunoc.compi2.c3d_resistance.c3d.Operando;
 import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.CategoriaSimbolo;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
+import cunoc.compi2.c3d_resistance.semantico.InfoClase;
 import cunoc.compi2.c3d_resistance.semantico.Simbolo;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
@@ -108,6 +110,20 @@ public class DeclaracionVariable extends Nodo {
     public ResultadoC3D generar(ContextoC3D ctx) {
         Operando direccion = ctx.declararVariable(nombre, new TipoSemantico(tipo, nombreTipo, dimensiones.size()));
         if (inicializador == null) {
+            if (!dimensiones.isEmpty()) {
+                NuevoArreglo nuevo = new NuevoArreglo(tipo, nombreTipo, dimensiones, getLinea(), getColumna());
+                ResultadoC3D arreglo = nuevo.generar(ctx);
+                if (arreglo != null && arreglo.getLugar() != null) {
+                    ctx.emitir("=", arreglo.getLugar(), null, direccion);
+                }
+            } else if (tipo == Tipo.STRUCT && nombreTipo != null) {
+                InfoClase info = ctx.getTablaTipos().buscarClase(nombreTipo);
+                int cantidad = info == null ? 1 : Math.max(1, info.getAtributos().size());
+                Operando base = ctx.nuevoTemporal();
+                ctx.emitir("=", ctx.heap(), null, base);
+                ctx.emitir("+", ctx.heap(), ctx.literal(String.valueOf(cantidad)), ctx.heap());
+                ctx.emitir("=", base, null, direccion);
+            }
             return null;
         }
         ResultadoC3D valor = inicializador.generar(ctx);

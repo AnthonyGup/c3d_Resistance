@@ -345,21 +345,26 @@ public class ServicioCompilacion {
             for (ProgramaImportado programaImportado : programas) {
                 programaImportado.programa().generarDeclaraciones(contextoC3D);
             }
-            Operando heap = new Operando(TipoOperando.VARIABLE, "H");
-            for (String cadena : contextoC3D.getCadenas()) {
-                for (int i = 0; i < cadena.length(); i++) {
-                    contextoC3D.emitir("h=", contextoC3D.literal(String.valueOf((int) cadena.charAt(i))), null, heap);
-                    contextoC3D.emitir("+", heap, contextoC3D.literal("1"), heap);
-                }
-                contextoC3D.emitir("h=", contextoC3D.literal("0"), null, heap);
-                contextoC3D.emitir("+", heap, contextoC3D.literal("1"), heap);
-            }
             contextoC3D.emitir("label", null, null, contextoC3D.etiqueta("__main__"));
             for (ProgramaImportado programaImportado : programas) {
                 programaImportado.programa().generarSentencias(contextoC3D);
             }
             contextoC3D.emitir("ret", null, null, null);
             cuadruplasCrudas = contextoC3D.getCuadruplas();
+            List<Cuadrupla> pool = new ArrayList<>();
+            Operando heap = new Operando(TipoOperando.VARIABLE, "H");
+            for (String cadena : contextoC3D.getCadenas()) {
+                for (int i = 0; i < cadena.length(); i++) {
+                    pool.add(new Cuadrupla("h=", contextoC3D.literal(String.valueOf((int) cadena.charAt(i))), null, heap));
+                    pool.add(new Cuadrupla("+", heap, contextoC3D.literal("1"), heap));
+                }
+                pool.add(new Cuadrupla("h=", contextoC3D.literal("0"), null, heap));
+                pool.add(new Cuadrupla("+", heap, contextoC3D.literal("1"), heap));
+            }
+            pool.add(new Cuadrupla("goto", null, null, contextoC3D.etiqueta("__main__")));
+            List<Cuadrupla> conPool = new ArrayList<>(pool);
+            conPool.addAll(cuadruplasCrudas);
+            cuadruplasCrudas = conPool;
             strideMaximo = contextoC3D.getStrideMaximo();
             List<Cuadrupla> expandidas = new NormalizadorCadenas().normalizar(cuadruplasCrudas);
             cuadruplas = new NormalizadorC3D(contexto.getTablaTipos(), strideMaximo).normalizar(expandidas);

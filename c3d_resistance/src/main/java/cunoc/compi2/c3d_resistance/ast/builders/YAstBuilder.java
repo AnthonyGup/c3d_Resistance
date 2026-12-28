@@ -282,7 +282,7 @@ public class YAstBuilder extends YParserBaseVisitor<Nodo> {
             Bloque bloqueContrario = construirBloque(ctx.ramaContrario().sentencia(), ctx.ramaContrario());
             int lineaContrario = obtenerLinea(ctx.ramaContrario());
             int columnaContrario = obtenerColumna(ctx.ramaContrario());
-            RamaSi rama = new RamaSi(condicion,  bloqueContrario,  lineaContrario, columnaContrario);
+            RamaSi rama = new RamaSi(null,  bloqueContrario,  lineaContrario, columnaContrario);
             ramas.add(rama);
         }
         int linea = obtenerLinea(ctx);

@@ -10,6 +10,7 @@ import cunoc.compi2.c3d_resistance.semantico.InfoClase;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class NuevoArreglo extends Nodo {
@@ -43,7 +44,6 @@ public class NuevoArreglo extends Nodo {
         return dimensiones;
     }
 
-
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
         if (tipoElemento == Tipo.STRUCT) {
@@ -67,10 +67,8 @@ public class NuevoArreglo extends Nodo {
         }
         for (Nodo dimension : dimensiones) {
             TipoSemantico tipoDimension = dimension.analizar(ctx);
-            if (tipoDimension != null) {
-                if (!CompatibilidadTipos.esNumerico(tipoDimension)) {
-                    ctx.reportar("La dimension del arreglo debe ser numerica", getLinea(), getColumna());
-                }
+            if (tipoDimension != null && !CompatibilidadTipos.esNumerico(tipoDimension)) {
+                ctx.reportar("La dimension del arreglo debe ser numerica", getLinea(), getColumna());
             }
         }
         return TipoSemantico.arreglo(tipoElemento, nombreTipo, dimensiones.size());
@@ -81,85 +79,101 @@ public class NuevoArreglo extends Nodo {
         if (dimensiones.isEmpty()) {
             return null;
         }
+        if (tipoElemento == Tipo.STRUCT && nombreTipo != null) {
+            InfoClase info = ctx.getTablaTipos().buscarClase(nombreTipo);
+            if (info != null) {
+                tamanoElemento = Math.max(1, info.getAtributos().size());
+            }
+        }
         if (dimensiones.size() == 1) {
-            return generarUnaDimensione(ctx);
+            return generarUnaDimension(ctx);
         }
         return generarMultidimensional(ctx);
     }
 
-    private ResultadoC3D generarUnaDimensione(ContextoC3D ctx) {
+    private ResultadoC3D generarUnaDimension(ContextoC3D ctx) {
         ResultadoC3D tamano = dimensiones.get(0).generar(ctx);
         if (tamano == null || tamano.getLugar() == null) {
             return null;
         }
         Operando base = ctx.nuevoTemporal();
-        Operando heap = ctx.heap();
-        ctx.emitir("=", heap, null, base);
-        Operando total = ctx.nuevoTemporal();
-        ctx.emitir("*", tamano.getLugar(), ctx.literal(String.valueOf(tamanoElemento)), total);
-        ctx.emitir("+", heap, total, heap);
+        ctx.emitir("=", ctx.heap(), null, base);
+        Operando totalCeldas = ctx.nuevoTemporal();
+        ctx.emitir("*", tamano.getLugar(), ctx.literal(String.valueOf(tamanoElemento)), totalCeldas);
         Operando i = ctx.nuevoTemporal();
-        Operando cero = ctx.literal("0");
-        ctx.emitir("=", cero, null, i);
+        ctx.emitir("=", ctx.literal("0"), null, i);
         String etiquetaInicio = ctx.nuevaEtiqueta();
         String etiquetaFin = ctx.nuevaEtiqueta();
         ctx.emitir("label", null, null, ctx.etiqueta(etiquetaInicio));
-        ctx.emitir("if_false", i, tamano.getLugar(), ctx.etiqueta(etiquetaFin));
-        ctx.emitir("=[]", cero, i, base);
-        Operando uno = ctx.literal("1");
+        ctx.emitir("if_false", i, totalCeldas, ctx.etiqueta(etiquetaFin));
+        Operando direccionDato = ctx.nuevoTemporal();
+        ctx.emitir("+", base, i, direccionDato);
+        ctx.emitir("h=", ctx.literal("0"), null, direccionDato);
         Operando siguiente = ctx.nuevoTemporal();
-        ctx.emitir("+", i, uno, siguiente);
+        ctx.emitir("+", i, ctx.literal("1"), siguiente);
         ctx.emitir("=", siguiente, null, i);
         ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaInicio));
         ctx.emitir("label", null, null, ctx.etiqueta(etiquetaFin));
-        return new ResultadoC3D(base, TipoSemantico.arreglo(tipoElemento, nombreTipo, dimensiones.size()));
+        ctx.emitir("+", base, totalCeldas, ctx.heap());
+        return new ResultadoC3D(base, TipoSemantico.arreglo(tipoElemento, nombreTipo, 1));
     }
 
     private ResultadoC3D generarMultidimensional(ContextoC3D ctx) {
-        Operando heap = ctx.heap();
-        Operando baseRaiz = ctx.nuevoTemporal();
-        ctx.emitir("=", heap, null, baseRaiz);
-        generarNivel(ctx, 0, baseRaiz, baseRaiz);
-        return new ResultadoC3D(baseRaiz, TipoSemantico.arreglo(tipoElemento, nombreTipo, dimensiones.size()));
-    }
+        List<Operando> tamanos = new ArrayList<>();
+        for (Nodo dimension : dimensiones) {
+            ResultadoC3D tamano = dimension.generar(ctx);
+            if (tamano == null || tamano.getLugar() == null) {
+                return null;
+            }
+            tamanos.add(tamano.getLugar());
+        }
 
-    private void generarNivel(ContextoC3D ctx, int nivel, Operando direccionBaseGuardar, Operando baseRaiz) {
-        if (nivel >= dimensiones.size()) {
-            return;
+        Operando headerBase = ctx.nuevoTemporal();
+        ctx.emitir("=", ctx.heap(), null, headerBase);
+        ctx.emitir("h=", ctx.literal(String.valueOf(dimensiones.size())), null, headerBase);
+        ctx.emitir("+", ctx.heap(), ctx.literal("1"), ctx.heap());
+
+        for (int d = 0; d < dimensiones.size(); d++) {
+            Operando stride = ctx.nuevoTemporal();
+            ctx.emitir("=", ctx.literal(String.valueOf(tamanoElemento)), null, stride);
+            for (int k = d + 1; k < dimensiones.size(); k++) {
+                Operando producto = ctx.nuevoTemporal();
+                ctx.emitir("*", stride, tamanos.get(k), producto);
+                stride = producto;
+            }
+            Operando posicionStride = ctx.nuevoTemporal();
+            ctx.emitir("+", headerBase, ctx.literal(String.valueOf(d + 1)), posicionStride);
+            ctx.emitir("h=", stride, null, posicionStride);
+            ctx.emitir("+", ctx.heap(), ctx.literal("1"), ctx.heap());
         }
-        ResultadoC3D tamano = dimensiones.get(nivel).generar(ctx);
-        if (tamano == null || tamano.getLugar() == null) {
-            return;
+
+        Operando base = ctx.nuevoTemporal();
+        ctx.emitir("=", ctx.heap(), null, base);
+        Operando totalDatos = ctx.nuevoTemporal();
+        ctx.emitir("=", tamanos.get(0), null, totalDatos);
+        for (int d = 1; d < tamanos.size(); d++) {
+            Operando producto = ctx.nuevoTemporal();
+            ctx.emitir("*", totalDatos, tamanos.get(d), producto);
+            totalDatos = producto;
         }
-        Operando heap = ctx.heap();
-        Operando inicioNivel = ctx.nuevoTemporal();
-        ctx.emitir("=", heap, null, inicioNivel);
-        if (nivel < dimensiones.size() - 1) {
-            Operando totalPunteros = ctx.nuevoTemporal();
-            ctx.emitir("*", tamano.getLugar(), ctx.literal("1"), totalPunteros);
-            ctx.emitir("+", heap, totalPunteros, heap);
-        } else {
-            Operando totalDatos = ctx.nuevoTemporal();
-            ctx.emitir("*", tamano.getLugar(), ctx.literal(String.valueOf(tamanoElemento)), totalDatos);
-            ctx.emitir("+", heap, totalDatos, heap);
-        }
-        Operando indice = ctx.nuevoTemporal();
-        Operando cero = ctx.literal("0");
-        ctx.emitir("=", cero, null, indice);
+        Operando totalCeldas = ctx.nuevoTemporal();
+        ctx.emitir("*", totalDatos, ctx.literal(String.valueOf(tamanoElemento)), totalCeldas);
+
+        Operando i = ctx.nuevoTemporal();
+        ctx.emitir("=", ctx.literal("0"), null, i);
         String etiquetaInicio = ctx.nuevaEtiqueta();
         String etiquetaFin = ctx.nuevaEtiqueta();
         ctx.emitir("label", null, null, ctx.etiqueta(etiquetaInicio));
-        ctx.emitir("if_false", indice, tamano.getLugar(), ctx.etiqueta(etiquetaFin));
-        if (nivel < dimensiones.size() - 1) {
-            Operando tempDir = ctx.nuevoTemporal();
-            ctx.emitir("=", heap, null, tempDir);
-            generarNivel(ctx, nivel + 1, tempDir, baseRaiz);
-            ctx.emitir("[]=", tempDir, indice, direccionBaseGuardar);
-        }
+        ctx.emitir("if_false", i, totalCeldas, ctx.etiqueta(etiquetaFin));
+        Operando direccionDato = ctx.nuevoTemporal();
+        ctx.emitir("+", base, i, direccionDato);
+        ctx.emitir("h=", ctx.literal("0"), null, direccionDato);
         Operando siguiente = ctx.nuevoTemporal();
-        ctx.emitir("+", indice, ctx.literal("1"), siguiente);
-        ctx.emitir("=", siguiente, null, indice);
+        ctx.emitir("+", i, ctx.literal("1"), siguiente);
+        ctx.emitir("=", siguiente, null, i);
         ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaInicio));
         ctx.emitir("label", null, null, ctx.etiqueta(etiquetaFin));
+        ctx.emitir("+", base, totalCeldas, ctx.heap());
+        return new ResultadoC3D(base, TipoSemantico.arreglo(tipoElemento, nombreTipo, dimensiones.size()));
     }
 }
