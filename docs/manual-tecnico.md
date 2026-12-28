@@ -474,6 +474,7 @@ Ejemplo:
 
 - Los tipos primitivos y variables locales se almacenan en el stack.
 - Los objetos y arreglos se almacenan en el heap.
+- Los arreglos 1D son celdas contiguas; los N-D también, precedidos por `[dimensiones][strides]` (la variable apunta al primer dato).
 - Las variables de tipo objeto o arreglo guardan una referencia en el stack.
 - Las llamadas a función usan un marco de pila con parámetros, variables locales y dirección de retorno.
 - La convención de llamadas se define en el backend RISC-V y se refleja en el código C.

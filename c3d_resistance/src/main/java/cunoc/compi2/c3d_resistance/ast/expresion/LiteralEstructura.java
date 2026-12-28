@@ -55,10 +55,8 @@ public class LiteralEstructura extends Nodo {
         Operando base = ctx.nuevoTemporal();
         ctx.emitir("=", heap, null, base);
 
-        int tamano = valores.size();
-        if (tamano == 0) {
-            tamano = 1;
-        }
+        List<Nodo> campos = ctx.getCamposEstructura(nombreTipo);
+        int tamano = Math.max(valores.size(), campos == null ? 1 : campos.size());
         ctx.emitir("+", heap, ctx.literal(String.valueOf(tamano)), heap);
 
         for (int i = 0; i < valores.size(); i++) {

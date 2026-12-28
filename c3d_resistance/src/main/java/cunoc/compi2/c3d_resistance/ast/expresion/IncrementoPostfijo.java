@@ -39,61 +39,16 @@ public class IncrementoPostfijo extends Nodo {
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
-        if (objetivo.esIndiceSimple()) {
-            Operando base = ctx.direccionVariable(objetivo.getNombre());
-            ResultadoC3D indice = objetivo.getIndiceSimple().generar(ctx);
-            if (indice == null || indice.getLugar() == null) {
-                return null;
-            }
-            Operando dirBase = ctx.nuevoTemporal();
-            ctx.emitir("=", base, null, dirBase);
-            Operando original = ctx.nuevoTemporal();
-            ctx.emitir("=[]", dirBase, indice.getLugar(), original);
-            Operando actualizado = ctx.nuevoTemporal();
-            String op = incremento ? "+" : "-";
-            ctx.emitir(op, original, ctx.literal("1"), actualizado);
-            ctx.emitir("[]=", actualizado, indice.getLugar(), dirBase);
-            return new ResultadoC3D(original, null);
-        }
-        if (objetivo.esCampoSimple()) {
-            String nombreBase = objetivo.getNombre();
-            Operando base = ctx.direccionVariable(nombreBase.equals("this") || !ctx.tieneVariable(nombreBase) ? "this" : nombreBase);
-            String campo = ctx.etiquetaCampo(nombreBase, objetivo.getSufijos().get(0).getNombreCampo());
-            Operando original = ctx.nuevoTemporal();
-            ctx.emitir("get", base, ctx.literal(campo), original);
-            Operando actualizado = ctx.nuevoTemporal();
-            String op = incremento ? "+" : "-";
-            ctx.emitir(op, original, ctx.literal("1"), actualizado);
-            ctx.emitir("set", base, ctx.literal(campo), actualizado);
-            return new ResultadoC3D(original, null);
-        }
-        if (objetivo.esIndiceEncadenado()) {
-            ResultadoC3D dirBase = objetivo.generarDireccionBaseEncadenado(ctx);
-            if (dirBase == null || dirBase.getLugar() == null) {
-                return null;
-            }
-            ResultadoC3D indiceUltimo = objetivo.getUltimoIndice().generar(ctx);
-            if (indiceUltimo == null || indiceUltimo.getLugar() == null) {
-                return null;
-            }
-            Operando original = ctx.nuevoTemporal();
-            ctx.emitir("=[]", dirBase.getLugar(), indiceUltimo.getLugar(), original);
-            Operando actualizado = ctx.nuevoTemporal();
-            String op = incremento ? "+" : "-";
-            ctx.emitir(op, original, ctx.literal("1"), actualizado);
-            ctx.emitir("[]=", actualizado, indiceUltimo.getLugar(), dirBase.getLugar());
-            return new ResultadoC3D(original, null);
-        }
-        ResultadoC3D destino = objetivo.generar(ctx);
-        if (destino == null || destino.getLugar() == null) {
+            Acceso.Destino destino = objetivo.resolverDestino(ctx);
+            if (destino == null) {
             return null;
         }
+            ResultadoC3D actual = destino.leer(ctx);
         Operando original = ctx.nuevoTemporal();
-        ctx.emitir("=", destino.getLugar(), null, original);
+            ctx.emitir("=", actual.getLugar(), null, original);
         Operando actualizado = ctx.nuevoTemporal();
-        String op = incremento ? "+" : "-";
-        ctx.emitir(op, destino.getLugar(), ctx.literal("1"), actualizado);
-        ctx.emitir("=", actualizado, null, destino.getLugar());
+            ctx.emitir(incremento ? "+" : "-", original, ctx.literal("1"), actualizado);
+            destino.escribir(ctx, actualizado);
         return new ResultadoC3D(original, destino.getTipo());
     }
 

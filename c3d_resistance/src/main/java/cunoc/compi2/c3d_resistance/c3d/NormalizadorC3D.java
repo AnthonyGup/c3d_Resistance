@@ -85,8 +85,9 @@ public class NormalizadorC3D {
             case "param" -> parametrosPendientes.add(leer(c.getArg1()));
             case "call" -> procesarLlamada(c, indice);
             case "ret" -> procesarRetorno(c);
-            case "get" -> procesarGet(c);
-            case "set" -> procesarSet(c);
+            case "campo" -> procesarCampo(c);
+            // En h= el "resultado" es la direccion de heap, por eso se lee en lugar de escribirse.
+            case "h=" -> emitir("h=", leer(c.getArg1()), null, leer(c.getResultado()));
             case "=[]" -> procesarLeerArreglo(c);
             case "[]=" -> procesarEscribirArreglo(c);
             case "read_int", "read_float", "read_char" -> procesarLectura(c, op);
@@ -171,21 +172,12 @@ public class NormalizadorC3D {
         }
     }
 
-    private void procesarGet(Cuadrupla c) {
+    private void procesarCampo(Cuadrupla c) {
         Operando base = leer(c.getArg1());
         int offset = resolverCampo(valor(c.getArg2()));
-        Operando indice = temp();
-        emitir("+", base, lit(String.valueOf(offset)), indice);
-        asignar(c.getResultado(), indice, true);
-    }
-
-    private void procesarSet(Cuadrupla c) {
-        Operando base = leer(c.getArg1());
-        Operando valor = leer(c.getResultado());
-        int offset = resolverCampo(valor(c.getArg2()));
-        Operando indice = temp();
-        emitir("+", base, lit(String.valueOf(offset)), indice);
-        emitir("h=", valor, null, indice);
+        Operando direccion = temp();
+        emitir("+", base, lit(String.valueOf(offset)), direccion);
+        asignar(c.getResultado(), direccion, false);
     }
 
     private void procesarLeerArreglo(Cuadrupla c) {

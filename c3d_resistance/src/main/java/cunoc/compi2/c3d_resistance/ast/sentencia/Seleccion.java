@@ -8,6 +8,7 @@ import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public class Seleccion extends Nodo {
@@ -51,11 +52,15 @@ public class Seleccion extends Nodo {
         }
         String etiquetaFin = ctx.nuevaEtiqueta();
         ctx.entrarBreak(etiquetaFin);
-        for (int i = 0; i < casos.size(); i++) {
-            Caso caso = casos.get(i);
+        boolean texto = valorSeleccion.getTipo() != null
+                && valorSeleccion.getTipo().getTipo() == Tipo.TEXTUM;
+        List<String> etiquetasCasos = new ArrayList<>();
+        String etiquetaDefecto = etiquetaFin;
+        for (Caso caso : casos) {
+            String etiquetaCaso = ctx.nuevaEtiqueta();
+            etiquetasCasos.add(etiquetaCaso);
             if (caso.esDefecto()) {
-                caso.getBloque().generar(ctx);
-                ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaFin));
+                etiquetaDefecto = etiquetaCaso;
                 continue;
             }
             ResultadoC3D valorCaso = caso.getValor().generar(ctx);
@@ -63,14 +68,14 @@ public class Seleccion extends Nodo {
                 continue;
             }
             Operando temporal = ctx.nuevoTemporal();
-            boolean texto = valorSeleccion.getTipo() != null
-                    && valorSeleccion.getTipo().getTipo() == cunoc.compi2.c3d_resistance.ast.Tipo.TEXTUM;
             ctx.emitir(texto ? "streq" : "==", valorSeleccion.getLugar(), valorCaso.getLugar(), temporal);
-            String etiquetaSiguiente = ctx.nuevaEtiqueta();
-            ctx.emitir("if_false", temporal, null, ctx.etiqueta(etiquetaSiguiente));
-            caso.getBloque().generar(ctx);
-            ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaFin));
-            ctx.emitir("label", null, null, ctx.etiqueta(etiquetaSiguiente));
+            ctx.emitir("if_true", temporal, null, ctx.etiqueta(etiquetaCaso));
+        }
+        ctx.emitir("goto", null, null, ctx.etiqueta(etiquetaDefecto));
+        // Los cuerpos van seguidos: sin romper/break se cae al siguiente caso.
+        for (int i = 0; i < casos.size(); i++) {
+            ctx.emitir("label", null, null, ctx.etiqueta(etiquetasCasos.get(i)));
+            casos.get(i).getBloque().generar(ctx);
         }
         ctx.emitir("label", null, null, ctx.etiqueta(etiquetaFin));
         ctx.salirBreak();

@@ -38,6 +38,7 @@ public class NormalizadorCadenas {
             case "streq" -> expandirComparar(c, true);
             case "strne" -> expandirComparar(c, false);
             case "to_str" -> expandirToStr(c);
+            case "char_to_str" -> expandirCharToStr(c);
             default -> salida.add(c);
         }
     }
@@ -187,6 +188,16 @@ public class NormalizadorCadenas {
         emitir("+", H, lit("1"), H);
         emitir("=", inicio, null, res);
         emitir("label", null, null, fin);
+    }
+
+    private void expandirCharToStr(Cuadrupla c) {
+        Operando inicio = temp();
+        emitir("=", H, null, inicio);
+        emitir("h=", c.getArg1(), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("h=", lit("0"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("=", inicio, null, c.getResultado());
     }
 
     private Operando sumar(Operando a, Operando b) {

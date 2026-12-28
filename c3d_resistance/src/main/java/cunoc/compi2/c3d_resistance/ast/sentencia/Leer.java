@@ -48,46 +48,11 @@ public class Leer extends Nodo {
             ctx.emitir("read_int", null, null, temporal);
             return new ResultadoC3D(temporal, TipoSemantico.de(Tipo.NUMERUS));
         }
+        Acceso.Destino destino = objetivo.resolverDestino(ctx);
+        if (destino == null) {
+            return null;
+        }
         String operacion = "read_int";
-        if (objetivo.esIndiceSimple()) {
-            Operando base = ctx.direccionVariable(objetivo.getNombre());
-            ResultadoC3D indice = objetivo.getIndiceSimple().generar(ctx);
-            if (indice == null || indice.getLugar() == null) {
-                return null;
-            }
-            Operando dirBase = ctx.nuevoTemporal();
-            ctx.emitir("=", base, null, dirBase);
-            Operando valor = ctx.nuevoTemporal();
-            ctx.emitir(operacion, null, null, valor);
-            ctx.emitir("[]=", valor, indice.getLugar(), dirBase);
-            return null;
-        }
-        if (objetivo.esCampoSimple()) {
-            String nombreBase = objetivo.getNombre();
-            Operando base = ctx.direccionVariable(nombreBase.equals("this") || !ctx.tieneVariable(nombreBase) ? "this" : nombreBase);
-            Operando valor = ctx.nuevoTemporal();
-            ctx.emitir(operacion, null, null, valor);
-            ctx.emitir("set", base, ctx.literal(ctx.etiquetaCampo(nombreBase, objetivo.getSufijos().get(0).getNombreCampo())), valor);
-            return null;
-        }
-        if (objetivo.esIndiceEncadenado()) {
-            ResultadoC3D dirBase = objetivo.generarDireccionBaseEncadenado(ctx);
-            if (dirBase == null || dirBase.getLugar() == null) {
-                return null;
-            }
-            ResultadoC3D indiceUltimo = objetivo.getUltimoIndice().generar(ctx);
-            if (indiceUltimo == null || indiceUltimo.getLugar() == null) {
-                return null;
-            }
-            Operando valor = ctx.nuevoTemporal();
-            ctx.emitir(operacion, null, null, valor);
-            ctx.emitir("[]=", valor, indiceUltimo.getLugar(), dirBase.getLugar());
-            return null;
-        }
-        ResultadoC3D destino = objetivo.generar(ctx);
-        if (destino == null || destino.getLugar() == null) {
-            return null;
-        }
         TipoSemantico tipo = destino.getTipo();
         if (tipo != null && tipo.getTipo() == Tipo.DECIMALIS) {
             operacion = "read_float";
@@ -95,7 +60,9 @@ public class Leer extends Nodo {
         if (tipo != null && (tipo.getTipo() == Tipo.TEXTUM || tipo.getTipo() == Tipo.LITTERA)) {
             operacion = "read_char";
         }
-        ctx.emitir(operacion, null, null, destino.getLugar());
+        Operando valor = ctx.nuevoTemporal();
+        ctx.emitir(operacion, null, null, valor);
+        destino.escribir(ctx, valor);
         return null;
     }
 }

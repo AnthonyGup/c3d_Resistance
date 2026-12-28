@@ -53,446 +53,204 @@ public class Acceso extends Nodo {
         return true;
     }
 
-    public boolean esIndiceSimple() {
-        if (nombre.equals("this") || nombre.equals("super")) {
-            return false;
-        }
-        if (sufijos.size() != 1) {
-            return false;
-        }
-        return sufijos.get(0).getTipo() == SufijoAcceso.TipoSufijo.INDICE;
-    }
+    /** Ubicacion de un acceso: una variable del stack o una celda del heap. */
+    public static final class Destino {
 
-    public Nodo getIndiceSimple() {
-        if (!esIndiceSimple()) {
-            return null;
-        }
-        return sufijos.get(0).getIndice();
-    }
+        private final Operando variable;
+        private final Operando direccion;
+        private final TipoSemantico tipo;
 
-    public boolean esIndiceEncadenado() {
-        if (sufijos.isEmpty()) {
-            return false;
+        private Destino(Operando variable, Operando direccion, TipoSemantico tipo) {
+            this.variable = variable;
+            this.direccion = direccion;
+            this.tipo = tipo;
         }
-        for (SufijoAcceso sufijo : sufijos) {
-            if (sufijo.getTipo() != SufijoAcceso.TipoSufijo.INDICE) {
-                return false;
+
+        public TipoSemantico getTipo() {
+            return tipo;
+        }
+
+        public ResultadoC3D leer(ContextoC3D ctx) {
+            if (direccion == null) {
+                return new ResultadoC3D(variable, tipo);
+            }
+            Operando valor = ctx.nuevoTemporal();
+            ctx.emitir("=[]", direccion, ctx.literal("0"), valor);
+            return new ResultadoC3D(valor, tipo);
+        }
+
+        public void escribir(ContextoC3D ctx, Operando valor) {
+            if (direccion == null) {
+                ctx.emitir("=", valor, null, variable);
+            } else {
+                ctx.emitir("[]=", valor, ctx.literal("0"), direccion);
             }
         }
-        return true;
-    }
-
-    public List<Nodo> getIndices() {
-        List<Nodo> indices = new ArrayList<>();
-        for (SufijoAcceso sufijo : sufijos) {
-            if (sufijo.getTipo() == SufijoAcceso.TipoSufijo.INDICE) {
-                indices.add(sufijo.getIndice());
-            }
-        }
-        return indices;
-    }
-
-    public Nodo getUltimoIndice() {
-        if (sufijos.isEmpty()) {
-            return null;
-        }
-        SufijoAcceso ultimo = sufijos.get(sufijos.size() - 1);
-        if (ultimo.getTipo() != SufijoAcceso.TipoSufijo.INDICE) {
-            return null;
-        }
-        return ultimo.getIndice();
     }
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
-        if (sufijos.isEmpty()) {
-            if (nombre.equals("this")) {
-                return new ResultadoC3D(ctx.direccionVariable("this"), ctx.tipoVariable("this"));
-            }
-            if (nombre.equals("super")) {
+        Destino destino = resolverDestino(ctx);
+        return destino == null ? null : destino.leer(ctx);
+    }
+
+    public Destino resolverDestino(ContextoC3D ctx) {
+        Destino actual;
+        int i = 0;
+        boolean inicioEsLlamada = !sufijos.isEmpty() && sufijos.get(0).getTipo() == SufijoAcceso.TipoSufijo.LLAMADA;
+        if (nombre.equals("super")) {
+            if (inicioEsLlamada) {
+                generarSuperConstructor(ctx);
                 return null;
             }
-            if (ctx.getClaseActual() != null && !ctx.tieneVariable(nombre)) {
-                TipoSemantico tipoCampo = ctx.getTablaTipos().buscarCampo(
-                        new TipoSemantico(Tipo.STRUCT, ctx.getClaseActual(), 0),
-                        nombre);
-                if (tipoCampo != null) {
-                    Operando temporal = ctx.nuevoTemporal();
-                    ctx.emitir("get", ctx.direccionVariable("this"),
-                            ctx.literal(ctx.etiquetaCampo("this", nombre)), temporal);
-                    return new ResultadoC3D(temporal, tipoCampo);
+            actual = new Destino(ctx.direccionVariable("this"), null, TipoSemantico.struct(ctx.getSuperclaseActual()));
+        } else if (inicioEsLlamada) {
+            actual = llamarSinReceptor(ctx, sufijos.get(0).getArgumentos());
+            i = 1;
+        } else if (nombre.equals("this")) {
+            actual = destinoThis(ctx);
+        } else {
+            actual = resolverRaiz(ctx);
+        }
+        while (actual != null && i < sufijos.size()) {
+            SufijoAcceso sufijo = sufijos.get(i);
+            if (sufijo.getTipo() == SufijoAcceso.TipoSufijo.INDICE) {
+                int dimensiones = actual.tipo == null ? 1 : Math.max(1, actual.tipo.getDimensiones());
+                int fin = i;
+                while (fin < sufijos.size() && fin - i < dimensiones
+                        && sufijos.get(fin).getTipo() == SufijoAcceso.TipoSufijo.INDICE) {
+                    fin++;
                 }
+                actual = indexar(ctx, actual, sufijos.subList(i, fin), dimensiones);
+                i = fin;
+            } else if (sufijo.getTipo() == SufijoAcceso.TipoSufijo.CAMPO) {
+                if (i + 1 < sufijos.size() && sufijos.get(i + 1).getTipo() == SufijoAcceso.TipoSufijo.LLAMADA) {
+                    actual = llamarMetodo(ctx, actual, sufijo.getNombreCampo(), sufijos.get(i + 1).getArgumentos());
+                    i += 2;
+                } else {
+                    actual = campo(ctx, actual, sufijo.getNombreCampo());
+                    i++;
+                }
+            } else {
+                return null;
             }
-            Operando direccion = ctx.direccionVariable(nombre);
-            return new ResultadoC3D(direccion, ctx.tipoVariable(nombre));
         }
-        if (esSuperConstructor()) {
-            return generarSuperConstructor(ctx);
+        return actual;
+    }
+
+    private Destino destinoThis(ContextoC3D ctx) {
+        return new Destino(ctx.direccionVariable("this"), null, TipoSemantico.struct(ctx.getClaseActual()));
+    }
+
+    private Destino resolverRaiz(ContextoC3D ctx) {
+        if (!ctx.tieneVariable(nombre) && ctx.getClaseActual() != null
+                && ctx.getTablaTipos().buscarCampo(TipoSemantico.struct(ctx.getClaseActual()), nombre) != null) {
+            return campo(ctx, destinoThis(ctx), nombre);
         }
-        if (esIndiceSimple()) {
-            return generarIndiceSimple(ctx);
+        Operando direccion = ctx.direccionVariable(nombre);
+        return new Destino(direccion, null, ctx.tipoVariable(nombre));
+    }
+
+    private Destino campo(ContextoC3D ctx, Destino objeto, String nombreCampo) {
+        if (objeto.tipo == null || objeto.tipo.getNombreTipo() == null) {
+            return null;
         }
-        if (esIndiceEncadenado()) {
-            return generarIndiceEncadenado(ctx);
+        Operando base = objeto.leer(ctx).getLugar();
+        Operando direccion = ctx.nuevoTemporal();
+        ctx.emitir("campo", base, ctx.literal(objeto.tipo.getNombreTipo() + "." + nombreCampo), direccion);
+        return new Destino(null, direccion, ctx.getTablaTipos().buscarCampo(objeto.tipo, nombreCampo));
+    }
+
+    // Los arreglos N-D son contiguos; el stride de la dimension k esta en base - dimensiones + k.
+    private Destino indexar(ContextoC3D ctx, Destino arreglo, List<SufijoAcceso> indices, int dimensiones) {
+        Operando base = arreglo.leer(ctx).getLugar();
+        Operando desplazamiento = null;
+        for (int k = 0; k < indices.size(); k++) {
+            ResultadoC3D indice = indices.get(k).getIndice().generar(ctx);
+            if (indice == null || indice.getLugar() == null) {
+                return null;
+            }
+            Operando parcial = indice.getLugar();
+            if (dimensiones > 1) {
+                Operando posicion = ctx.nuevoTemporal();
+                ctx.emitir("-", base, ctx.literal(String.valueOf(dimensiones - k)), posicion);
+                Operando stride = ctx.nuevoTemporal();
+                ctx.emitir("=[]", posicion, ctx.literal("0"), stride);
+                Operando producto = ctx.nuevoTemporal();
+                ctx.emitir("*", parcial, stride, producto);
+                parcial = producto;
+            }
+            if (desplazamiento == null) {
+                desplazamiento = parcial;
+            } else {
+                Operando suma = ctx.nuevoTemporal();
+                ctx.emitir("+", desplazamiento, parcial, suma);
+                desplazamiento = suma;
+            }
         }
-        if (esLlamadaSimple()) {
-            return generarLlamadaSimple(ctx);
+        Operando direccion = ctx.nuevoTemporal();
+        ctx.emitir("+", base, desplazamiento, direccion);
+        TipoSemantico tipo = arreglo.tipo;
+        TipoSemantico elemento = tipo == null ? null : new TipoSemantico(tipo.getTipo(), tipo.getNombreTipo(),
+                Math.max(0, tipo.getDimensiones() - indices.size()));
+        return new Destino(null, direccion, elemento);
+    }
+
+    private Destino llamarSinReceptor(ContextoC3D ctx, List<Nodo> argumentos) {
+        if (ctx.getClaseActual() != null && !ctx.esFuncionGlobal(nombre)) {
+            return llamarMetodo(ctx, destinoThis(ctx), nombre, argumentos);
         }
-        if (esLlamadaMetodoSimple()) {
-            return generarLlamadaMetodoSimple(ctx);
+        return emitirLlamada(ctx, ctx.etiquetaFuncion(nombre, argumentos.size()), null, argumentos,
+                tipoRetorno(ctx.getTablaTipos().buscarFunciones(nombre), argumentos.size()));
+    }
+
+    private Destino llamarMetodo(ContextoC3D ctx, Destino objeto, String metodo, List<Nodo> argumentos) {
+        if (objeto.tipo == null || objeto.tipo.getNombreTipo() == null) {
+            return null;
         }
-        if (esCampoIndice()) {
-            return generarCampoIndice(ctx);
-        }
-        if (esCampoEncadenado()) {
-            return generarCampoEncadenado(ctx);
-        }
-        if (esCampoSimple()) {
-            return generarCampoSimple(ctx);
+        String clase = objeto.tipo.getNombreTipo();
+        Operando receptor = objeto.leer(ctx).getLugar();
+        return emitirLlamada(ctx, ctx.etiquetaMetodo(clase, metodo, argumentos.size()), receptor, argumentos,
+                tipoRetorno(ctx.getTablaTipos().buscarMetodos(clase, metodo), argumentos.size()));
+    }
+
+    private TipoSemantico tipoRetorno(List<FirmaFuncion> firmas, int cantidad) {
+        for (FirmaFuncion firma : firmas) {
+            if (firma.getCantidadParametros() == cantidad) {
+                return firma.getRetorno();
+            }
         }
         return null;
     }
 
-    private ResultadoC3D generarIndiceSimple(ContextoC3D ctx) {
-        Operando baseHeap;
-        TipoSemantico tipoBase;
-        if (ctx.getClaseActual() != null && !ctx.tieneVariable(nombre)) {
-            tipoBase = ctx.getTablaTipos().buscarCampo(
-                    new TipoSemantico(Tipo.STRUCT, ctx.getClaseActual(), 0), nombre);
-            if (tipoBase != null) {
-                baseHeap = ctx.nuevoTemporal();
-                ctx.emitir("get", ctx.direccionVariable("this"),
-                        ctx.literal(ctx.etiquetaCampo("this", nombre)), baseHeap);
-            } else {
-                baseHeap = ctx.direccionVariable(nombre);
-                tipoBase = ctx.tipoVariable(nombre);
-            }
-        } else {
-            baseHeap = ctx.direccionVariable(nombre);
-            tipoBase = ctx.tipoVariable(nombre);
+    private Destino emitirLlamada(ContextoC3D ctx, String etiqueta, Operando receptor, List<Nodo> argumentos,
+            TipoSemantico retorno) {
+        List<Operando> valores = new ArrayList<>();
+        if (receptor != null) {
+            valores.add(receptor);
         }
-        ResultadoC3D base = new ResultadoC3D(baseHeap, tipoBase);
-        ResultadoC3D indice = getIndiceSimple().generar(ctx);
-        if (indice == null || indice.getLugar() == null) {
-            return null;
-        }
-        int dimensiones = base.getTipo() == null ? 1 : base.getTipo().getDimensiones();
-        Operando direccionDato;
-        if (dimensiones > 1) {
-            return generarIndiceEncadenado(ctx);
-        }
-        Operando desplazamiento = indice.getLugar();
-        if (tipoBase != null && tipoBase.getTipo() == Tipo.STRUCT) {
-            int tamanoElemento = 1;
-            if (tipoBase.getNombreTipo() != null) {
-                var info = ctx.getTablaTipos().buscarClase(tipoBase.getNombreTipo());
-                if (info != null) {
-                    tamanoElemento = Math.max(1, info.getAtributos().size());
-                }
-            }
-            Operando producto = ctx.nuevoTemporal();
-            ctx.emitir("*", indice.getLugar(), ctx.literal(String.valueOf(tamanoElemento)), producto);
-            desplazamiento = producto;
-        }
-        direccionDato = ctx.nuevoTemporal();
-        ctx.emitir("+", base.getLugar(), desplazamiento, direccionDato);
-        Operando temporal = ctx.nuevoTemporal();
-        ctx.emitir("=[]", direccionDato, ctx.literal("0"), temporal);
-        TipoSemantico tipoBaseResultado = base.getTipo();
-        TipoSemantico tipoElemento = null;
-        if (tipoBaseResultado != null) {
-            tipoElemento = new TipoSemantico(tipoBaseResultado.getTipo(), tipoBaseResultado.getNombreTipo(), Math.max(0, tipoBaseResultado.getDimensiones() - 1));
-        }
-        return new ResultadoC3D(temporal, tipoElemento);
-    }
-
-    private ResultadoC3D generarIndiceEncadenado(ContextoC3D ctx) {
-        List<Nodo> indices = getIndices();
-        Operando direccionBase = ctx.direccionVariable(nombre);
-        ResultadoC3D base = new ResultadoC3D(direccionBase, ctx.tipoVariable(nombre));
-        int dimensiones = base.getTipo() == null ? indices.size() : base.getTipo().getDimensiones();
-        Operando desplazamientoTotal = ctx.nuevoTemporal();
-        ctx.emitir("=", ctx.literal("0"), null, desplazamientoTotal);
-        for (int i = 0; i < indices.size(); i++) {
-            ResultadoC3D indice = indices.get(i).generar(ctx);
-            if (indice == null || indice.getLugar() == null) {
-                return null;
-            }
-            Operando posicionStride = ctx.nuevoTemporal();
-            ctx.emitir("-", direccionBase, ctx.literal(String.valueOf(dimensiones)), posicionStride);
-            Operando posicionDim = ctx.nuevoTemporal();
-            ctx.emitir("+", posicionStride, ctx.literal(String.valueOf(i)), posicionDim);
-            Operando stride = ctx.nuevoTemporal();
-            ctx.emitir("=[]", posicionDim, ctx.literal("0"), stride);
-            Operando desplazamiento = ctx.nuevoTemporal();
-            ctx.emitir("*", indice.getLugar(), stride, desplazamiento);
-            Operando siguienteDesplazamiento = ctx.nuevoTemporal();
-            ctx.emitir("+", desplazamientoTotal, desplazamiento, siguienteDesplazamiento);
-            desplazamientoTotal = siguienteDesplazamiento;
-        }
-        Operando direccionDato = ctx.nuevoTemporal();
-        ctx.emitir("+", direccionBase, desplazamientoTotal, direccionDato);
-        Operando temporal = ctx.nuevoTemporal();
-        ctx.emitir("=[]", direccionDato, ctx.literal("0"), temporal);
-        TipoSemantico tipoElemento = null;
-        if (base.getTipo() != null) {
-            tipoElemento = new TipoSemantico(base.getTipo().getTipo(), base.getTipo().getNombreTipo(),
-                    Math.max(0, dimensiones - indices.size()));
-        }
-        return new ResultadoC3D(temporal, tipoElemento);
-    }
-
-    public ResultadoC3D generarDireccionBaseEncadenado(ContextoC3D ctx) {
-        List<Nodo> indices = getIndices();
-        Operando direccionBase = ctx.direccionVariable(nombre);
-        TipoSemantico tipoBase = ctx.tipoVariable(nombre);
-        int dimensiones = tipoBase == null ? indices.size() : tipoBase.getDimensiones();
-        Operando desplazamientoTotal = ctx.nuevoTemporal();
-        ctx.emitir("=", ctx.literal("0"), null, desplazamientoTotal);
-        for (int i = 0; i < indices.size(); i++) {
-            ResultadoC3D indice = indices.get(i).generar(ctx);
-            if (indice == null || indice.getLugar() == null) {
-                return null;
-            }
-            Operando posicionStride = ctx.nuevoTemporal();
-            ctx.emitir("-", direccionBase, ctx.literal(String.valueOf(dimensiones)), posicionStride);
-            Operando posicionDim = ctx.nuevoTemporal();
-            ctx.emitir("+", posicionStride, ctx.literal(String.valueOf(i)), posicionDim);
-            Operando stride = ctx.nuevoTemporal();
-            ctx.emitir("=[]", posicionDim, ctx.literal("0"), stride);
-            Operando desplazamiento = ctx.nuevoTemporal();
-            ctx.emitir("*", indice.getLugar(), stride, desplazamiento);
-            Operando siguiente = ctx.nuevoTemporal();
-            ctx.emitir("+", desplazamientoTotal, desplazamiento, siguiente);
-            desplazamientoTotal = siguiente;
-        }
-        Operando actual = direccionBase;
-        Operando direccionDato = ctx.nuevoTemporal();
-        ctx.emitir("+", actual, desplazamientoTotal, direccionDato);
-        return new ResultadoC3D(direccionDato, tipoBase);
-    }
-
-    private boolean esLlamadaSimple() {
-        if (nombre.equals("this") || nombre.equals("super")) {
-            return false;
-        }
-        if (sufijos.size() != 1) {
-            return false;
-        }
-        return sufijos.get(0).getTipo() == SufijoAcceso.TipoSufijo.LLAMADA;
-    }
-
-    private boolean esSuperConstructor() {
-        if (!nombre.equals("super")) {
-            return false;
-        }
-        if (sufijos.size() != 1) {
-            return false;
-        }
-        return sufijos.get(0).getTipo() == SufijoAcceso.TipoSufijo.LLAMADA;
-    }
-
-    private boolean esLlamadaMetodoSimple() {
-        if (sufijos.size() != 2) {
-            return false;
-        }
-        if (sufijos.get(0).getTipo() != SufijoAcceso.TipoSufijo.CAMPO) {
-            return false;
-        }
-        return sufijos.get(1).getTipo() == SufijoAcceso.TipoSufijo.LLAMADA;
-    }
-
-    public boolean esCampoSimple() {
-        if (sufijos.size() != 1) {
-            return false;
-        }
-        return sufijos.get(0).getTipo() == SufijoAcceso.TipoSufijo.CAMPO;
-    }
-
-    public boolean esCampoEncadenado() {
-        if (sufijos.size() < 2) {
-            return false;
-        }
-        for (SufijoAcceso sufijo : sufijos) {
-            if (sufijo.getTipo() != SufijoAcceso.TipoSufijo.CAMPO) {
-                return false;
+        for (Nodo argumento : argumentos) {
+            ResultadoC3D valor = argumento.generar(ctx);
+            if (valor != null && valor.getLugar() != null) {
+                valores.add(valor.getLugar());
             }
         }
-        return true;
+        // Los param se emiten juntos para que una llamada anidada no se mezcle con esta.
+        for (Operando valor : valores) {
+            ctx.emitir("param", valor, null, null);
+        }
+        Operando resultado = ctx.nuevoTemporal();
+        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(valores.size())), resultado);
+        return new Destino(resultado, null, retorno);
     }
 
-    public boolean esCampoIndice() {
-        if (sufijos.isEmpty() || sufijos.get(0).getTipo() != SufijoAcceso.TipoSufijo.CAMPO) {
-            return false;
-        }
-        for (int i = 1; i < sufijos.size(); i++) {
-            if (sufijos.get(i).getTipo() != SufijoAcceso.TipoSufijo.INDICE) {
-                return false;
-            }
-        }
-        return sufijos.size() > 1;
-    }
-
-    private ResultadoC3D generarLlamadaSimple(ContextoC3D ctx) {
-        boolean metodoImplicito = ctx.getClaseActual() != null && !ctx.esFuncionGlobal(nombre);
-        if (metodoImplicito) {
-            ctx.emitir("param", ctx.direccionVariable("this"), null, null);
-        }
+    private void generarSuperConstructor(ContextoC3D ctx) {
         List<Nodo> argumentos = sufijos.get(0).getArgumentos();
-        for (Nodo argumento : argumentos) {
-            ResultadoC3D valor = argumento.generar(ctx);
-            if (valor != null && valor.getLugar() != null) {
-                ctx.emitir("param", valor.getLugar(), null, null);
-            }
-        }
-        Operando destino = ctx.nuevoTemporal();
-        String etiqueta = metodoImplicito
-                ? ctx.etiquetaMetodo(ctx.getClaseActual(), nombre, argumentos.size())
-                : ctx.etiquetaFuncion(nombre, argumentos.size());
-        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(argumentos.size() + (metodoImplicito ? 1 : 0))), destino);
-        return new ResultadoC3D(destino, null);
-    }
-
-    private ResultadoC3D generarLlamadaMetodoSimple(ContextoC3D ctx) {
-        String metodo = sufijos.get(0).getNombreCampo();
-        Operando receptor = null;
-        if (nombre.equals("super")) {
-            ctx.emitir("param", ctx.direccionVariable("this"), null, null);
-        } else {
-            if (nombre.equals("this")) {
-                receptor = ctx.direccionVariable("this");
-            } else {
-                Operando direccion = ctx.direccionVariable(nombre);
-                if (direccion != null) {
-                    receptor = direccion;
-                } else {
-                    receptor = ctx.variable(nombre);
-                }
-            }
-            ctx.emitir("param", receptor, null, null);
-        }
-        List<Nodo> argumentos = sufijos.get(1).getArgumentos();
-        for (Nodo argumento : argumentos) {
-            ResultadoC3D valor = argumento.generar(ctx);
-            if (valor != null && valor.getLugar() != null) {
-                ctx.emitir("param", valor.getLugar(), null, null);
-            }
-        }
-        String clase = null;
-        if (nombre.equals("super")) {
-            clase = ctx.getSuperclaseActual();
-        } else {
-            clase = ctx.claseDe(nombre);
-        }
-        String etiqueta = clase == null
-                ? metodo
-                : ctx.etiquetaMetodo(clase, metodo, argumentos.size());
-        Operando destino = ctx.nuevoTemporal();
-        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(argumentos.size() + 1)), destino);
-        return new ResultadoC3D(destino, null);
-    }
-
-    private ResultadoC3D generarSuperConstructor(ContextoC3D ctx) {
-        ctx.emitir("param", ctx.direccionVariable("this"), null, null);
-        List<Nodo> argumentos = sufijos.get(0).getArgumentos();
-        for (Nodo argumento : argumentos) {
-            ResultadoC3D valor = argumento.generar(ctx);
-            if (valor != null && valor.getLugar() != null) {
-                ctx.emitir("param", valor.getLugar(), null, null);
-            }
-        }
-        int total = argumentos.size() + 1;
         String superclase = ctx.getSuperclaseActual();
         String etiqueta = superclase == null
                 ? "super_ctor"
                 : ctx.etiquetaConstructor(superclase, argumentos.size());
-        ctx.emitir("call", ctx.etiqueta(etiqueta), ctx.literal(String.valueOf(total)), null);
-        return null;
-    }
-
-    private ResultadoC3D generarCampoSimple(ContextoC3D ctx) {
-        String nombreBase = nombre;
-        if (nombreBase.equals("this") || !ctx.tieneVariable(nombreBase)) {
-            nombreBase = "this";
-        }
-        Operando base = ctx.direccionVariable(nombreBase);
-        Operando temporal = ctx.nuevoTemporal();
-        ctx.emitir("get", base, ctx.literal(ctx.etiquetaCampo(nombreBase, sufijos.get(0).getNombreCampo())), temporal);
-        TipoSemantico tipoCampo = ctx.getTablaTipos().buscarCampo(new TipoSemantico(cunoc.compi2.c3d_resistance.ast.Tipo.STRUCT, ctx.claseDe(nombreBase), 0), sufijos.get(0).getNombreCampo());
-        return new ResultadoC3D(temporal, tipoCampo);
-    }
-
-    private ResultadoC3D generarCampoEncadenado(ContextoC3D ctx) {
-        Operando actual;
-        TipoSemantico tipoActual;
-        if (nombre.equals("this")) {
-            actual = ctx.direccionVariable("this");
-            tipoActual = ctx.tipoVariable("this");
-            if (tipoActual == null) {
-                tipoActual = TipoSemantico.struct(ctx.getClaseActual());
-            }
-        } else if (!ctx.tieneVariable(nombre)) {
-            actual = ctx.direccionVariable("this");
-            tipoActual = TipoSemantico.struct(ctx.getClaseActual());
-        } else {
-            actual = ctx.direccionVariable(nombre);
-            tipoActual = ctx.tipoVariable(nombre);
-        }
-        for (SufijoAcceso sufijo : sufijos) {
-            if (tipoActual == null || tipoActual.getTipo() != Tipo.STRUCT || tipoActual.getNombreTipo() == null) {
-                return null;
-            }
-            String campo = sufijo.getNombreCampo();
-            TipoSemantico tipoCampo = ctx.getTablaTipos().buscarCampo(tipoActual, campo);
-            if (tipoCampo == null) {
-                return null;
-            }
-            Operando temporal = ctx.nuevoTemporal();
-            ctx.emitir("get", actual,
-                    ctx.literal(tipoActual.getNombreTipo() + "." + campo), temporal);
-            actual = temporal;
-            tipoActual = tipoCampo;
-        }
-        return new ResultadoC3D(actual, tipoActual);
-    }
-
-    private ResultadoC3D generarCampoIndice(ContextoC3D ctx) {
-        String nombreBase = nombre;
-        if (nombreBase.equals("this") || !ctx.tieneVariable(nombreBase)) {
-            nombreBase = "this";
-        }
-        Operando baseObjeto = ctx.direccionVariable(nombreBase);
-        String nombreCampo = sufijos.get(0).getNombreCampo();
-        Operando baseArreglo = ctx.nuevoTemporal();
-        ctx.emitir("get", baseObjeto,
-                ctx.literal(ctx.etiquetaCampo(nombreBase, nombreCampo)), baseArreglo);
-
-        int dimensiones = sufijos.size() - 1;
-        Operando desplazamientoTotal = ctx.nuevoTemporal();
-        ctx.emitir("=", ctx.literal("0"), null, desplazamientoTotal);
-        TipoSemantico tipoElemento = ctx.getTablaTipos().buscarCampo(
-                new TipoSemantico(Tipo.STRUCT, ctx.claseDe(nombreBase), 0),
-                nombreCampo);
-        for (int i = 1; i < sufijos.size(); i++) {
-            ResultadoC3D indice = sufijos.get(i).getIndice().generar(ctx);
-            if (indice == null || indice.getLugar() == null) {
-                return null;
-            }
-            Operando desplazamiento = ctx.nuevoTemporal();
-            ctx.emitir("+", desplazamientoTotal, indice.getLugar(), desplazamiento);
-            Operando siguiente = ctx.nuevoTemporal();
-            ctx.emitir("+", desplazamientoTotal, desplazamiento, siguiente);
-            desplazamientoTotal = siguiente;
-        }
-        Operando direccionDato = ctx.nuevoTemporal();
-        ctx.emitir("+", baseArreglo, desplazamientoTotal, direccionDato);
-        Operando resultado = ctx.nuevoTemporal();
-        ctx.emitir("=[]", direccionDato, ctx.literal("0"), resultado);
-        if (tipoElemento != null && tipoElemento.esArreglo()) {
-            tipoElemento = new TipoSemantico(tipoElemento.getTipo(), tipoElemento.getNombreTipo(),
-                    Math.max(0, tipoElemento.getDimensiones() - dimensiones));
-        }
-        return new ResultadoC3D(resultado, tipoElemento);
+        emitirLlamada(ctx, etiqueta, ctx.direccionVariable("this"), argumentos, null);
     }
 
     @Override

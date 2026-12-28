@@ -1,5 +1,6 @@
 package cunoc.compi2.c3d_resistance.c3d;
 
+import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
 import cunoc.compi2.c3d_resistance.semantico.FirmaFuncion;
 import cunoc.compi2.c3d_resistance.semantico.Pila;
@@ -24,6 +25,7 @@ public class ContextoC3D {
     private final java.util.Set<String> funcionesGlobales;
     private final TablaTipos tablaTipos;
     private final List<String> cadenas;
+    private final Map<String, List<Nodo>> camposEstructuras = new HashMap<>();
     private int contadorEtiquetas;
     private int siguienteOffset;
     private int strideMaximo;
@@ -122,17 +124,12 @@ public class ContextoC3D {
         return clase + "_" + nombre + "_" + cantidadParametros;
     }
 
-    public String claseDe(String nombre) {
-        TipoSemantico tipo = tiposVariables.get(nombre);
-        if (tipo == null && claseActual != null) {
-            tipo = tablaTipos.buscarCampo(new TipoSemantico(Tipo.STRUCT, claseActual, 0), nombre);
-        }
-        return tipo == null ? null : tipo.getNombreTipo();
+    public void registrarEstructura(String nombre, List<Nodo> campos) {
+        camposEstructuras.put(nombre, List.copyOf(campos));
     }
 
-    public String etiquetaCampo(String nombreBase, String nombreCampo) {
-        String clase = claseDe(nombreBase);
-        return clase == null ? nombreCampo : clase + "." + nombreCampo;
+    public List<Nodo> getCamposEstructura(String nombre) {
+        return camposEstructuras.get(nombre);
     }
 
     public String etiquetaConstructor(String clase, int cantidadParametros) {

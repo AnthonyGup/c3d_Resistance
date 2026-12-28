@@ -103,9 +103,13 @@ public class DeclaracionArreglo extends Nodo {
             if (valor == null || valor.getLugar() == null) {
                 continue;
             }
-            Operando indice = ctx.nuevoTemporal();
-            ctx.emitir("+", base, ctx.literal(String.valueOf(i)), indice);
-            ctx.emitir("[]=", valor.getLugar(), indice, base);
+            ctx.emitir("[]=", valor.getLugar(), ctx.literal(String.valueOf(i)), base);
+        }
+        if (tipoElemento == Tipo.STRUCT && ctx.getCamposEstructura(nombreTipo) != null) {
+            for (int i = inicializadores.size(); i < tamano; i++) {
+                Operando elemento = DeclaracionVariable.reservarEstructura(ctx, nombreTipo);
+                ctx.emitir("[]=", elemento, ctx.literal(String.valueOf(i)), base);
+            }
         }
         return null;
     }

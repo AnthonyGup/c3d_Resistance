@@ -74,12 +74,16 @@ public class NuevoObjeto extends Nodo {
         Operando objeto = ctx.nuevoTemporal();
         ctx.emitir("=", ctx.heap(), null, objeto);
         ctx.emitir("+", ctx.heap(), ctx.literal(String.valueOf(tamanoObjeto)), ctx.heap());
-        ctx.emitir("param", objeto, null, null);
+        List<Operando> valores = new ArrayList<>();
+        valores.add(objeto);
         for (Nodo argumento : argumentos) {
             ResultadoC3D valor = argumento.generar(ctx);
             if (valor != null && valor.getLugar() != null) {
-                ctx.emitir("param", valor.getLugar(), null, null);
+                valores.add(valor.getLugar());
             }
+        }
+        for (Operando valor : valores) {
+            ctx.emitir("param", valor, null, null);
         }
         int total = argumentos.size() + 1;
         String etiqueta = ctx.etiquetaConstructor(nombreClase, argumentos.size());

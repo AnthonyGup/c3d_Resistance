@@ -6,7 +6,6 @@ import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
 import cunoc.compi2.c3d_resistance.c3d.Operando;
 import cunoc.compi2.c3d_resistance.c3d.ResultadoC3D;
 import cunoc.compi2.c3d_resistance.semantico.ContextoSemantico;
-import cunoc.compi2.c3d_resistance.semantico.InfoClase;
 import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 import cunoc.compi2.c3d_resistance.semantico.helpers.CompatibilidadTipos;
 
@@ -55,13 +54,6 @@ public class NuevoArreglo extends Nodo {
                 ctx.reportar("El tipo '" + nombreTipo + "' no existe", getLinea(), getColumna());
                 return null;
             }
-            InfoClase info = ctx.getTablaTipos().buscarClase(nombreTipo);
-            if (info != null) {
-                tamanoElemento = info.getAtributos().size();
-                if (tamanoElemento == 0) {
-                    tamanoElemento = 1;
-                }
-            }
         } else {
             tamanoElemento = 1;
         }
@@ -78,12 +70,6 @@ public class NuevoArreglo extends Nodo {
     public ResultadoC3D generar(ContextoC3D ctx) {
         if (dimensiones.isEmpty()) {
             return null;
-        }
-        if (tipoElemento == Tipo.STRUCT && nombreTipo != null) {
-            InfoClase info = ctx.getTablaTipos().buscarClase(nombreTipo);
-            if (info != null) {
-                tamanoElemento = Math.max(1, info.getAtributos().size());
-            }
         }
         if (dimensiones.size() == 1) {
             return generarUnaDimension(ctx);

@@ -127,12 +127,12 @@ public class Binaria extends Nodo {
         } else if ((izqTexto || derTexto) && operador.equals("+")) {
             if (!izqTexto) {
                 Operando convertido = ctx.nuevoTemporal();
-                ctx.emitir("to_str", izqOp, null, convertido);
+                ctx.emitir(esCaracter(izq) ? "char_to_str" : "to_str", izqOp, null, convertido);
                 izqOp = convertido;
             }
             if (!derTexto) {
                 Operando convertido = ctx.nuevoTemporal();
-                ctx.emitir("to_str", derOp, null, convertido);
+                ctx.emitir(esCaracter(der) ? "char_to_str" : "to_str", derOp, null, convertido);
                 derOp = convertido;
             }
             operacion = "concat";
@@ -143,6 +143,10 @@ public class Binaria extends Nodo {
         ctx.emitir(operacion, izqOp, derOp, temporal);
         TipoSemantico tipo = tipoResultado(izq.getTipo(), der.getTipo());
         return new ResultadoC3D(temporal, tipo);
+    }
+
+    private boolean esCaracter(ResultadoC3D valor) {
+        return valor.getTipo() != null && valor.getTipo().getTipo() == Tipo.LITTERA && !valor.getTipo().esArreglo();
     }
 
     private ResultadoC3D generarAnd(ContextoC3D ctx) {

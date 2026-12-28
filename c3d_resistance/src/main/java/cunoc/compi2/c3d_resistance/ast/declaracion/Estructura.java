@@ -40,6 +40,7 @@ public class Estructura extends Nodo {
 
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
+        ctx.registrarEstructura(nombre, List.copyOf(campos));
         return null;
     }
 }
