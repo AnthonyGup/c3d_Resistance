@@ -595,6 +595,9 @@ public class ZetarianoAstBuilder extends ZetarianoBaseVisitor<Nodo> {
             }
             return visit(ctx.accesoVariable());
         }
+        if (ctx.READLN() != null) {
+            return new Leer(null, linea, columna);
+        }
         if (ctx.literalArreglo() != null) {
             return visit(ctx.literalArreglo());
         }

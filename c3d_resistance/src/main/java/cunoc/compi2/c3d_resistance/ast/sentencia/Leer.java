@@ -12,6 +12,7 @@ import cunoc.compi2.c3d_resistance.semantico.TipoSemantico;
 public class Leer extends Nodo {
 
     private final Acceso objetivo;
+    private TipoSemantico tipoEsperado;
 
     public Leer(Acceso objetivo, int linea, int columna) {
         super(linea, columna);
@@ -25,7 +26,7 @@ public class Leer extends Nodo {
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
         if (objetivo == null) {
-            return TipoSemantico.de(Tipo.TEXTUM);
+            return tipoEsperado == null ? TipoSemantico.de(Tipo.TEXTUM) : tipoEsperado;
         }
         TipoSemantico tipoObjetivo = objetivo.analizar(ctx);
         if (!objetivo.esLValue()) {
@@ -44,25 +45,37 @@ public class Leer extends Nodo {
     @Override
     public ResultadoC3D generar(ContextoC3D ctx) {
         if (objetivo == null) {
+            TipoSemantico tipo = tipoEsperado == null ? TipoSemantico.de(Tipo.TEXTUM) : tipoEsperado;
             Operando temporal = ctx.nuevoTemporal();
-            ctx.emitir("read_int", null, null, temporal);
-            return new ResultadoC3D(temporal, TipoSemantico.de(Tipo.NUMERUS));
+            ctx.emitir(operacionPara(tipo), null, null, temporal);
+            return new ResultadoC3D(temporal, tipo);
         }
         Acceso.Destino destino = objetivo.resolverDestino(ctx);
         if (destino == null) {
             return null;
         }
-        String operacion = "read_int";
-        TipoSemantico tipo = destino.getTipo();
-        if (tipo != null && tipo.getTipo() == Tipo.DECIMALIS) {
-            operacion = "read_float";
-        }
-        if (tipo != null && (tipo.getTipo() == Tipo.TEXTUM || tipo.getTipo() == Tipo.LITTERA)) {
-            operacion = "read_char";
-        }
         Operando valor = ctx.nuevoTemporal();
-        ctx.emitir(operacion, null, null, valor);
+        ctx.emitir(operacionPara(destino.getTipo()), null, null, valor);
         destino.escribir(ctx, valor);
         return null;
+    }
+
+    /** Tipo de la variable que recibe 'leer()' o 'readln()' cuando se usa como valor. */
+    public void esperar(TipoSemantico tipo) {
+        if (tipo != null && !tipo.esArreglo() && tipo.getTipo() != Tipo.STRUCT) {
+            tipoEsperado = tipo;
+        }
+    }
+
+    private String operacionPara(TipoSemantico tipo) {
+        if (tipo == null) {
+            return "read_int";
+        }
+        return switch (tipo.getTipo()) {
+            case TEXTUM -> "read_str";
+            case LITTERA -> "read_char";
+            case DECIMALIS -> "read_float";
+            default -> "read_int";
+        };
     }
 }

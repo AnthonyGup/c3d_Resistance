@@ -174,6 +174,27 @@ public class TablaTipos {
         return resultado;
     }
 
+    /** 'desde' es la clase que accede al miembro, o null si accede Pig Latin. */
+    public boolean esAccesible(String claseObjeto, String miembro, String desde, String paqueteDesde) {
+        List<InfoClase> cadena = cadenaHerencia(claseObjeto);
+        for (int i = cadena.size() - 1; i >= 0; i--) {
+            InfoClase duena = cadena.get(i);
+            String visibilidad = duena.getVisibilidad(miembro);
+            if (visibilidad == null) {
+                continue;
+            }
+            boolean mismoPaquete = duena.getPaquete().equals(paqueteDesde);
+            return switch (visibilidad) {
+                case "public" -> true;
+                case "private" -> duena.getNombre().equals(desde);
+                case "protected" -> mismoPaquete || (desde != null && esSubtipo(desde, duena.getNombre()));
+                // Sin modificador se trata como publico: los proyectos sin encapsulamiento deben compilar.
+                default -> true;
+            };
+        }
+        return true;
+    }
+
     public InfoEstructura buscarEstructura(String nombre) {
         return estructuras.get(nombre);
     }

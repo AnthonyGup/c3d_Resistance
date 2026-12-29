@@ -124,21 +124,22 @@ public class Binaria extends Nodo {
         } else if ((izqTexto || derTexto) && operador.equals("+")) {
             if (!izqTexto) {
                 Operando convertido = ctx.nuevoTemporal();
-                ctx.emitir(esCaracter(izq) ? "char_to_str" : "to_str", izqOp, null, convertido);
+                ctx.emitir(conversion(izq), izqOp, null, convertido);
                 izqOp = convertido;
             }
             if (!derTexto) {
                 Operando convertido = ctx.nuevoTemporal();
-                ctx.emitir(esCaracter(der) ? "char_to_str" : "to_str", derOp, null, convertido);
+                ctx.emitir(conversion(der), derOp, null, convertido);
                 derOp = convertido;
             }
             operacion = "concat";
         }
-        if (operador.equals("%")) {
-            operacion = "mod";
+        if (operador.equals("%")) {            operacion = "mod";
         }
         ctx.emitir(operacion, izqOp, derOp, temporal);
-        TipoSemantico tipo = tipoResultado(izq.getTipo(), der.getTipo());
+        TipoSemantico tipo = operacion.equals("concat")
+                ? TipoSemantico.de(Tipo.TEXTUM)
+                : tipoResultado(izq.getTipo(), der.getTipo());
         // Entre enteros la division trunca; en C los temporales son double.
         if (operador.equals("/") && tipo != null && tipo.getTipo() != Tipo.DECIMALIS) {
             ctx.emitir("a_int", temporal, null, temporal);
@@ -146,8 +147,15 @@ public class Binaria extends Nodo {
         return new ResultadoC3D(temporal, tipo);
     }
 
-    private boolean esCaracter(ResultadoC3D valor) {
-        return valor.getTipo() != null && valor.getTipo().getTipo() == Tipo.LITTERA && !valor.getTipo().esArreglo();
+    private String conversion(ResultadoC3D valor) {
+        TipoSemantico tipo = valor.getTipo();
+        if (tipo == null || tipo.esArreglo()) {
+            return "to_str";
+        }
+        if (tipo.getTipo() == Tipo.LITTERA) {
+            return "char_to_str";
+        }
+        return tipo.getTipo() == Tipo.DECIMALIS ? "float_to_str" : "to_str";
     }
 
     private ResultadoC3D generarAnd(ContextoC3D ctx) {

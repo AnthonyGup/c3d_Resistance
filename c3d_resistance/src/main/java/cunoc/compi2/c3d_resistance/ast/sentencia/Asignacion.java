@@ -31,6 +31,9 @@ public class Asignacion extends Nodo {
     @Override
     public TipoSemantico analizar(ContextoSemantico ctx) {
         TipoSemantico tipoObjetivo = objetivo.analizar(ctx);
+        if (valor instanceof Leer lectura) {
+            lectura.esperar(tipoObjetivo);
+        }
         TipoSemantico tipoValor = valor.analizar(ctx);
         if (!objetivo.esLValue()) {
             ctx.reportar("El lado izquierdo de la asignacion debe ser una variable", getLinea(), getColumna());

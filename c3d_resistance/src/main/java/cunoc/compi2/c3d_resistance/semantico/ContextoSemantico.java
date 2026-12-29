@@ -39,6 +39,12 @@ public class ContextoSemantico {
         errores.add(error);
     }
 
+    /** El paquete de un archivo es su carpeta relativa a la raiz del proyecto. */
+    public static String paqueteDe(String archivo) {
+        int barra = archivo == null ? -1 : archivo.lastIndexOf('/');
+        return barra < 0 ? "" : archivo.substring(0, barra);
+    }
+
     public String getArchivoActual() {
         return archivoActual;
     }

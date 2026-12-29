@@ -13,6 +13,25 @@ public class InfoClase {
     private final LinkedHashMap<String, TipoSemantico> atributos;
     private final LinkedHashMap<String, List<FirmaFuncion>> metodos;
     private final List<FirmaFuncion> constructores;
+    // Atributos por nombre y metodos por nombre interno.
+    private final Map<String, String> visibilidades = new java.util.HashMap<>();
+    private String paquete = "";
+
+    public void setVisibilidad(String miembro, String visibilidad) {
+        visibilidades.put(miembro, visibilidad);
+    }
+
+    public String getVisibilidad(String miembro) {
+        return visibilidades.get(miembro);
+    }
+
+    public String getPaquete() {
+        return paquete;
+    }
+
+    public void setPaquete(String paquete) {
+        this.paquete = paquete;
+    }
 
     public InfoClase(String nombre, String superclase) {
         this.nombre = nombre;

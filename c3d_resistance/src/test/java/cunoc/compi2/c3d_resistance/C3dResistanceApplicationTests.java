@@ -62,8 +62,8 @@ class C3dResistanceApplicationTests {
 
         Path fuente = Files.writeString(carpeta.resolve("main.c"), resultado.getCodigoC());
         Path binario = carpeta.resolve("main.exe");
-        assertEquals("15\n5\n", ejecutar("gcc", fuente.toString(), "-o", binario.toString())
-                + ejecutar(binario.toString()));
+        assertEquals("15\n5\n", ejecutar("", "gcc", fuente.toString(), "-o", binario.toString())
+                + ejecutar("", binario.toString()));
     }
 
     @Test
@@ -305,7 +305,94 @@ class C3dResistanceApplicationTests {
         return new Segment(texto.toCharArray(), 0, texto.length());
     }
 
+    @Test
+    void losErroresDeSintaxisSeReportanSinTumbarElCompilador(@TempDir Path carpeta) throws Exception {
+        Files.writeString(carpeta.resolve("Mala.z"), "public class Mala { public void m() { int x = ; } }");
+        Files.writeString(carpeta.resolve("mala.y"), "%funciones\ndefinir m():\n    entero x = \n");
+        for (String codigo : new String[] {"import Mala.z\n\nMAIOR>\n>> 1;\nFINIS;\n",
+                "import mala.y\n\nMAIOR>\n>> 1;\nFINIS;\n", "MAIOR>\n>> 1 + ;\nFINIS;\n"}) {
+            Path principal = Files.writeString(carpeta.resolve("main.pig"), codigo);
+            assertTrue(new ServicioCompilacion().compilar(principal, codigo).hayErrores(), codigo);
+        }
+    }
+
+    @Test
+    void concatenaDecimalesYLeeLineasDeTexto(@TempDir Path carpeta) throws Exception {
+        Files.writeString(carpeta.resolve("Lector.z"), """
+                public class Lector {
+                    public void pedir() {
+                        String s = readln();
+                        int n = readln();
+                        println("z " + s + " " + (n + 1));
+                    }
+                }
+                """);
+        Files.writeString(carpeta.resolve("leer.y"), """
+                %funciones
+                definir pedir():
+                    cadena x = leer()
+                    imprimir("y " + x)
+                """);
+        String codigo = """
+                import Lector.z
+                import leer.y
+
+                VARIABILES>
+                esto edad : numerus 0;
+                esto nombre : textum "";
+                esto lector : novus Lector();
+
+                MAIOR>
+                edad <<;
+                nombre <<;
+                >> "pig " + nombre + " " + edad;
+                lector.pedir();
+                pedir();
+                >> "total " + 3.75;
+                >> "menos " + (0.0 - 1.25);
+                FINIS;
+                """;
+
+        assertEquals("""
+                pig Juan Perez 25
+                z Ana 8
+                y Luis
+                total 3.750000
+                menos -1.250000
+                """, compilarYEjecutar(carpeta, codigo, "25\nJuan Perez\nAna\n7\nLuis\n"));
+    }
+
+    @Test
+    void respetaPrivateProtectedYDefault(@TempDir Path carpeta) throws Exception {
+        Path a = Files.createDirectories(carpeta.resolve("a"));
+        Path b = Files.createDirectories(carpeta.resolve("b"));
+        Files.writeString(a.resolve("Caja.z"), """
+                package a;
+                public class Caja {
+                    private int secreto;
+                    protected int heredable;
+                    int delPaquete;
+                    public int libre;
+                    private int oculto() { return secreto; }
+                }
+                """);
+        String codigo = "import b.Otra.z\n\nMAIOR>\n>> 1;\nFINIS;\n";
+        Path principal = Files.writeString(carpeta.resolve("main.pig"), codigo);
+        for (String acceso : new String[] {"c.secreto", "c.oculto()", "c.heredable", "c.delPaquete", "c.libre"}) {
+            Files.writeString(b.resolve("Otra.z"), "package b;\nimport a.Caja;\n"
+                    + "public class Otra { public int ver(Caja c) { return " + acceso + "; } }");
+            assertEquals(!acceso.equals("c.libre") && !acceso.equals("c.delPaquete"),
+                    new ServicioCompilacion().compilar(principal, codigo).hayErrores(), acceso);
+        }
+        Files.writeString(b.resolve("Otra.z"), "package b;\nimport a.Caja;\n"
+                + "public class Otra extends Caja { public int ver() { return heredable + libre; } }");
+        assertFalse(new ServicioCompilacion().compilar(principal, codigo).hayErrores());
+    }
+
     private String compilarYEjecutar(Path carpeta, String codigo) throws Exception {
+        return compilarYEjecutar(carpeta, codigo, "");
+    }
+    private String compilarYEjecutar(Path carpeta, String codigo, String entrada) throws Exception {
         Path principal = Files.writeString(carpeta.resolve("main.pig"), codigo);
         ResultadoCompilacion resultado = new ServicioCompilacion().compilar(principal, codigo);
         assertFalse(resultado.hayErrores(), () -> resultado.getErrores().stream()
@@ -313,15 +400,18 @@ class C3dResistanceApplicationTests {
 
         Path fuente = Files.writeString(carpeta.resolve("main.c"), resultado.getCodigoC());
         Path binario = carpeta.resolve("main.exe");
-        return ejecutar("gcc", fuente.toString(), "-o", binario.toString()) + ejecutar(binario.toString());
+        return ejecutar("", "gcc", fuente.toString(), "-o", binario.toString()) + ejecutar(entrada, binario.toString());
     }
 
-    private String ejecutar(String... comando) throws Exception {
+    private String ejecutar(String entrada, String... comando) throws Exception {
         Process proceso;
         try {
             proceso = new ProcessBuilder(comando).redirectErrorStream(true).start();
         } catch (IOException e) {
             return abort("No se encontro " + comando[0]);
+        }
+        try (var destino = proceso.getOutputStream()) {
+            destino.write(entrada.getBytes());
         }
         String salida = new String(proceso.getInputStream().readAllBytes()).replace("\r", "");
         assertEquals(0, proceso.waitFor(), salida);

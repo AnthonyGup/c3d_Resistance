@@ -342,6 +342,7 @@ public class Acceso extends Nodo {
             } else if (ctx.getClaseActual() != null) {
                 TipoSemantico implicito = resolverCampoImplicito(ctx, nombre);
                 if (implicito != null) {
+                    verificarAcceso(ctx.getClaseActual(), nombre, nombre, ctx);
                     actual = implicito;
                 } else if (esBaseLlamada()) {
                     llamadaLibre = true;
@@ -362,6 +363,9 @@ public class Acceso extends Nodo {
             FirmaFuncion firma = resolverLlamada(candidatos, tiposArgumentos, ctx, "la funcion '" + nombre + "'");
             if (firma != null) {
                 firmasResueltas.put(llamada, firma);
+                if (ctx.getClaseActual() != null) {
+                    verificarAcceso(ctx.getClaseActual(), firma.getNombreInterno(), nombre, ctx);
+                }
             }
             actual = firma == null ? null : firma.getRetorno();
             indiceSufijo = 1;
@@ -481,6 +485,7 @@ public class Acceso extends Nodo {
             ctx.reportar("No existe el campo '" + nombreCampo + "'", getLinea(), getColumna());
             return null;
         }
+        verificarAcceso(actual.getNombreTipo(), nombreCampo, nombreCampo, ctx);
         return campo;
     }
 
@@ -507,7 +512,16 @@ public class Acceso extends Nodo {
             return null;
         }
         firmasResueltas.put(llamada, firma);
+        verificarAcceso(actual.getNombreTipo(), firma.getNombreInterno(), nombreMetodo, ctx);
         return firma.getRetorno();
+    }
+
+    private void verificarAcceso(String clase, String miembro, String nombreVisible, ContextoSemantico ctx) {
+        if (!ctx.getTablaTipos().esAccesible(clase, miembro, ctx.getClaseActual(),
+                ContextoSemantico.paqueteDe(ctx.getArchivoActual()))) {
+            ctx.reportar("'" + nombreVisible + "' de la clase '" + clase + "' no es accesible desde aqui",
+                    getLinea(), getColumna());
+        }
     }
 
     private TipoSemantico analizarSuperConstructor(SufijoAcceso llamada, TipoSemantico actual,

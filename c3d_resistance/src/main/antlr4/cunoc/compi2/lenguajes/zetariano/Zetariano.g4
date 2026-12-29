@@ -250,6 +250,7 @@ factor
     | accesoVariable
     | literalArreglo
     | PAREN_IZQ expresion PAREN_DER
+    | READLN PAREN_IZQ PAREN_DER
     ;
 
 

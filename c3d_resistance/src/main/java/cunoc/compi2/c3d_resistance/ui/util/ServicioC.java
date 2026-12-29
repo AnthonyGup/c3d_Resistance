@@ -32,14 +32,6 @@ public final class ServicioC {
         return ejecutarProceso(comando, 60, DIRECTORIO.resolve("gcc.log"));
     }
 
-    public static Resultado ejecutar(String codigo) {
-        Resultado compilacion = compilar(codigo);
-        if (!compilacion.exito()) {
-            return compilacion;
-        }
-        return ejecutarProceso(List.of(EJECUTABLE.toString()), 30, DIRECTORIO.resolve("run.log"));
-    }
-
     private static Resultado ejecutarProceso(List<String> comando, int timeoutSegundos, Path log) {
         try {
             ProcessBuilder builder = new ProcessBuilder(comando);

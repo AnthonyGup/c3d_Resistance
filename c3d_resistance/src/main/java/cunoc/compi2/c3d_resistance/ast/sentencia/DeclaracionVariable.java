@@ -89,6 +89,9 @@ public class DeclaracionVariable extends Nodo {
     public TipoSemantico analizar(ContextoSemantico ctx) {
         TipoSemantico tipoVariable = obtenerTipo(ctx);
         TipoSemantico tipoInicializador = null;
+        if (inicializador instanceof Leer lectura) {
+            lectura.esperar(tipoVariable);
+        }
         if (inicializador != null) {
             tipoInicializador = inicializador.analizar(ctx);
         }

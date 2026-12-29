@@ -2,6 +2,10 @@ package cunoc.compi2.c3d_resistance.compilador;
 
 import cunoc.compi2.c3d_resistance.ast.Nodo;
 import cunoc.compi2.c3d_resistance.ast.Tipo;
+import cunoc.compi2.c3d_resistance.ast.declaracion.Atributo;
+import cunoc.compi2.c3d_resistance.ast.declaracion.Clase;
+import cunoc.compi2.c3d_resistance.ast.declaracion.Metodo;
+import cunoc.compi2.c3d_resistance.ast.declaracion.Parametro;
 import cunoc.compi2.c3d_resistance.ast.builders.PiglatinAstBuilder;
 import cunoc.compi2.c3d_resistance.c3d.ContextoC3D;
 import cunoc.compi2.c3d_resistance.c3d.Cuadrupla;
@@ -289,6 +293,9 @@ public class ServicioCompilacion {
                         "Extension no soportada: " + extension, 1, 1, nombre));
             }
             contexto.setArchivoActual(archivoAnterior);
+            if (programa != null) {
+                registrarVisibilidad(programa, nombre, contexto);
+            }
             for (ErrorCompilacion error : gestorArchivo.getErrores()) {
                 gestorErrores.agregar(conArchivo(error, nombre));
             }
@@ -297,6 +304,30 @@ public class ServicioCompilacion {
             gestorErrores.agregar(new ErrorCompilacion(TipoError.SINTACTICO,
                     "No se pudo leer el archivo: " + e.getMessage(), 1, 1, nombreArchivo(archivo)));
             return null;
+        }
+    }
+
+    private void registrarVisibilidad(Programa programa, String archivo, ContextoSemantico contexto) {
+        for (Nodo nodo : programa.getSentencias()) {
+            if (!(nodo instanceof Clase clase)) {
+                continue;
+            }
+            InfoClase info = contexto.getTablaTipos().buscarClase(clase.getNombre());
+            if (info == null) {
+                continue;
+            }
+            info.setPaquete(ContextoSemantico.paqueteDe(archivo));
+            for (Atributo atributo : clase.getAtributos()) {
+                info.setVisibilidad(atributo.getNombre(), atributo.getVisibilidad());
+            }
+            for (Metodo metodo : clase.getMetodos()) {
+                List<TipoSemantico> tipos = Parametro.tipos(metodo.getParametros());
+                for (FirmaFuncion firma : info.buscarMetodos(metodo.getNombre())) {
+                    if (firma.coincidenciaExacta(tipos)) {
+                        info.setVisibilidad(firma.getNombreInterno(), metodo.getVisibilidad());
+                    }
+                }
+            }
         }
     }
 
@@ -379,7 +410,8 @@ public class ServicioCompilacion {
         PiglatinParser parser = new PiglatinParser(tokens);
         configurarErrores(lexer, parser, gestorErrores);
         PiglatinParser.ProgramaContext contexto = parser.programa();
-        if (contexto == null) {
+        // Con errores de sintaxis el arbol queda incompleto y el builder no puede recorrerlo.
+        if (contexto == null || !gestorErrores.getErrores().isEmpty()) {
             return null;
         }
         Nodo nodo = new PiglatinAstBuilder().visit(contexto);
@@ -392,7 +424,7 @@ public class ServicioCompilacion {
         YParser parser = new YParser(tokens);
         configurarErrores(lexer, parser, gestorErrores);
         YParser.ProgramaContext contexto = parser.programa();
-        if (contexto == null) {
+        if (contexto == null || !gestorErrores.getErrores().isEmpty()) {
             return null;
         }
         Nodo nodo = new YAstBuilder(contextoSemantico).visit(contexto);
@@ -405,7 +437,7 @@ public class ServicioCompilacion {
         ZetarianoParser parser = new ZetarianoParser(tokens);
         configurarErrores(lexer, parser, gestorErrores);
         ZetarianoParser.ProgramaContext contexto = parser.programa();
-        if (contexto == null) {
+        if (contexto == null || !gestorErrores.getErrores().isEmpty()) {
             return null;
         }
         Nodo nodo = new ZetarianoAstBuilder(contextoSemantico).visit(contexto);

@@ -39,6 +39,8 @@ public class NormalizadorCadenas {
             case "strne" -> expandirComparar(c, false);
             case "to_str" -> expandirToStr(c);
             case "char_to_str" -> expandirCharToStr(c);
+            case "float_to_str" -> expandirFloatToStr(c);
+            case "read_str" -> expandirReadStr(c);
             default -> salida.add(c);
         }
     }
@@ -188,6 +190,67 @@ public class NormalizadorCadenas {
         emitir("+", H, lit("1"), H);
         emitir("=", inicio, null, res);
         emitir("label", null, null, fin);
+    }
+
+    // Misma forma que printf("%f"): parte entera, punto y seis decimales.
+    private void expandirFloatToStr(Cuadrupla c) {
+        Operando inicio = temp();
+        Operando numero = temp();
+        Operando redondeado = temp();
+        Operando entero = temp();
+        Operando fraccion = temp();
+        Operando positivo = etiqueta();
+        emitir("=", H, null, inicio);
+        emitir("=", c.getArg1(), null, numero);
+        emitir("if>=", numero, lit("0"), positivo);
+        emitir("h=", lit("45"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("-", lit("0"), numero, numero);
+        emitir("label", null, null, positivo);
+        emitir("+", numero, lit("0.0000005"), redondeado);
+        emitir("a_int", redondeado, null, entero);
+        emitir("-", redondeado, entero, fraccion);
+        expandirToStr(new Cuadrupla("to_str", entero, null, temp()));
+        emitir("-", H, lit("1"), H);
+        emitir("h=", lit("46"), null, H);
+        emitir("+", H, lit("1"), H);
+        for (int i = 0; i < 6; i++) {
+            Operando digito = temp();
+            Operando caracter = temp();
+            emitir("*", fraccion, lit("10"), fraccion);
+            emitir("a_int", fraccion, null, digito);
+            emitir("+", digito, lit("48"), caracter);
+            emitir("h=", caracter, null, H);
+            emitir("+", H, lit("1"), H);
+            emitir("-", fraccion, digito, fraccion);
+        }
+        emitir("h=", lit("0"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("=", inicio, null, c.getResultado());
+    }
+
+    // Lee una linea completa al heap; salta los saltos de linea que dejo una lectura anterior.
+    private void expandirReadStr(Cuadrupla c) {
+        Operando inicio = temp();
+        Operando caracter = temp();
+        Operando saltar = etiqueta();
+        Operando guardar = etiqueta();
+        Operando fin = etiqueta();
+        emitir("=", H, null, inicio);
+        emitir("label", null, null, saltar);
+        emitir("read_raw", null, null, caracter);
+        emitir("if==", caracter, lit("10"), saltar);
+        emitir("label", null, null, guardar);
+        emitir("if<", caracter, lit("0"), fin);
+        emitir("if==", caracter, lit("10"), fin);
+        emitir("h=", caracter, null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("read_raw", null, null, caracter);
+        emitir("goto", null, null, guardar);
+        emitir("label", null, null, fin);
+        emitir("h=", lit("0"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("=", inicio, null, c.getResultado());
     }
 
     private void expandirCharToStr(Cuadrupla c) {

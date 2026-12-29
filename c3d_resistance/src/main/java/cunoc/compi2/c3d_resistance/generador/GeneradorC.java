@@ -32,6 +32,8 @@ public class GeneradorC {
         lineas.add("char c3d_char;");
         lineas.add("");
         lineas.add("int main(void) {");
+        // Sin buffer para que los mensajes salgan antes de que el programa espere una entrada.
+        lineas.add("    setvbuf(stdout, NULL, _IONBF, 0);");
         lineas.add("    P = 0;");
         lineas.add("    R = 0;");
         lineas.add("    A0 = 0;");
@@ -119,6 +121,9 @@ public class GeneradorC {
         }
         if (op.equals("read_float")) {
             return "scanf(\"%lf\", &" + valor(c.getResultado()) + ")";
+        }
+        if (op.equals("read_raw")) {
+            return valor(c.getResultado()) + " = getchar()";
         }
         if (op.equals("read_char")) {
             return "scanf(\" %c\", &c3d_char), " + valor(c.getResultado()) + " = c3d_char";

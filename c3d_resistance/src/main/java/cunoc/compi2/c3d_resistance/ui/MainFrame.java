@@ -17,6 +17,7 @@ import cunoc.compi2.c3d_resistance.ui.panels.StatusBar;
 import cunoc.compi2.c3d_resistance.ui.theme.ThemeManager;
 import cunoc.compi2.c3d_resistance.ui.util.Icons;
 import cunoc.compi2.c3d_resistance.ui.util.ServicioC;
+import cunoc.compi2.c3d_resistance.ui.dialogs.ConsolaDialog;
 import cunoc.compi2.c3d_resistance.ui.workspace.WorkspaceManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -463,13 +464,18 @@ public final class MainFrame extends JFrame {
         new SwingWorker<ServicioC.Resultado, Void>() {
             @Override
             protected ServicioC.Resultado doInBackground() {
-                return ServicioC.ejecutar(codigo);
+                return ServicioC.compilar(codigo);
             }
 
             @Override
             protected void done() {
                 try {
-                    registrarResultadoC(get(), "Ejecución de C", true);
+                    ServicioC.Resultado resultado = get();
+                    if (!resultado.exito()) {
+                        registrarResultadoC(resultado, "Ejecución de C", true);
+                        return;
+                    }
+                    new ConsolaDialog(MainFrame.this, resultado.ejecutable()).setVisible(true);
                 } catch (Exception e) {
                     outputPanel.getLog().error("Error al ejecutar código C: " + e.getMessage());
                 }
