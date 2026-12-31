@@ -18,7 +18,6 @@ import cunoc.compi2.c3d_resistance.ui.theme.ThemeManager;
 import cunoc.compi2.c3d_resistance.ui.util.Icons;
 import cunoc.compi2.c3d_resistance.ui.util.ServicioC;
 import cunoc.compi2.c3d_resistance.riscv.ejecucion.EjecutorRars;
-import cunoc.compi2.c3d_resistance.ui.dialogs.ConsolaDialog;
 import cunoc.compi2.c3d_resistance.ui.workspace.WorkspaceManager;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -484,8 +483,7 @@ public final class MainFrame extends JFrame {
                         registrarResultadoC(resultado, "Ejecución de C", true);
                         return;
                     }
-                    new ConsolaDialog(MainFrame.this, "Ejecución del programa",
-                            java.util.List.of(resultado.ejecutable().toString())).setVisible(true);
+                    outputPanel.getLog().ejecutar(java.util.List.of(resultado.ejecutable().toString()));
                 } catch (Exception e) {
                     outputPanel.getLog().error("Error al ejecutar código C: " + e.getMessage());
                 }
@@ -526,8 +524,7 @@ public final class MainFrame extends JFrame {
             java.nio.file.Path asm = java.nio.file.Files.createTempFile("c3d_riscv_", ".s");
             asm.toFile().deleteOnExit();
             java.nio.file.Files.writeString(asm, codigo);
-            new ConsolaDialog(this, "Ejecución RISC-V (RARS)", EjecutorRars.comandoInteractivo(asm))
-                    .setVisible(true);
+            outputPanel.getLog().ejecutar(EjecutorRars.comandoInteractivo(asm));
         } catch (java.io.IOException | java.net.URISyntaxException e) {
             outputPanel.getLog().error("Error al ejecutar RISC-V: " + e.getMessage());
         }
