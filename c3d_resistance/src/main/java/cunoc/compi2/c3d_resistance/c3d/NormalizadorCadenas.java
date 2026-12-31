@@ -38,6 +38,8 @@ public class NormalizadorCadenas {
             case "streq" -> expandirComparar(c, true);
             case "strne" -> expandirComparar(c, false);
             case "to_str" -> expandirToStr(c);
+            case "bool_to_str" -> expandirBoolToStr(c);
+            case "print_bool" -> expandirPrintBool(c);
             case "char_to_str" -> expandirCharToStr(c);
             case "float_to_str" -> expandirFloatToStr(c);
             case "read_str" -> expandirReadStr(c);
@@ -247,6 +249,56 @@ public class NormalizadorCadenas {
         emitir("+", H, lit("1"), H);
         emitir("read_raw", null, null, caracter);
         emitir("goto", null, null, guardar);
+        emitir("label", null, null, fin);
+        emitir("h=", lit("0"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("=", inicio, null, c.getResultado());
+    }
+
+    private void expandirPrintBool(Cuadrupla c) {
+        Operando falso = etiqueta();
+        Operando fin = etiqueta();
+        emitir("if_false", c.getArg1(), null, falso);
+        emitir("print_c", lit("116"), null, null);
+        emitir("print_c", lit("114"), null, null);
+        emitir("print_c", lit("117"), null, null);
+        emitir("print_c", lit("101"), null, null);
+        emitir("goto", null, null, fin);
+        emitir("label", null, null, falso);
+        emitir("print_c", lit("102"), null, null);
+        emitir("print_c", lit("97"), null, null);
+        emitir("print_c", lit("108"), null, null);
+        emitir("print_c", lit("115"), null, null);
+        emitir("print_c", lit("101"), null, null);
+        emitir("label", null, null, fin);
+    }
+
+    private void expandirBoolToStr(Cuadrupla c) {
+        Operando inicio = temp();
+        Operando falso = etiqueta();
+        Operando fin = etiqueta();
+        emitir("=", H, null, inicio);
+        emitir("if_false", c.getArg1(), null, falso);
+        emitir("h=", lit("116"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("h=", lit("114"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("h=", lit("117"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("h=", lit("101"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("goto", null, null, fin);
+        emitir("label", null, null, falso);
+        emitir("h=", lit("102"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("h=", lit("97"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("h=", lit("108"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("h=", lit("115"), null, H);
+        emitir("+", H, lit("1"), H);
+        emitir("h=", lit("101"), null, H);
+        emitir("+", H, lit("1"), H);
         emitir("label", null, null, fin);
         emitir("h=", lit("0"), null, H);
         emitir("+", H, lit("1"), H);

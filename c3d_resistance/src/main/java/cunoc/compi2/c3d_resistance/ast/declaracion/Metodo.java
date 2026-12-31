@@ -80,7 +80,7 @@ public class Metodo extends Nodo {
         }
         ctx.entrarFuncion(retorno);
         cuerpo.analizar(ctx);
-        if (ctx.faltaRetorno()) {
+        if (retorno != null && retorno.getTipo() != Tipo.VOID && !cuerpo.getFlujoSalida().siempreRetorna()) {
             ctx.reportar("El metodo '" + nombre + "' debe retornar un valor", getLinea(), getColumna());
         }
         ctx.salirFuncion();

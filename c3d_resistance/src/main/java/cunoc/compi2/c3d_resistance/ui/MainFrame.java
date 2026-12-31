@@ -399,6 +399,9 @@ public final class MainFrame extends JFrame {
             for (ErrorCompilacion error : resultado.getErrores()) {
                 problemas.add(new ProblemsPanel.Problem(tipoError(error), error.getArchivo(), error.getMensaje(), error.getLinea(), error.getColumna()));
             }
+            for (ErrorCompilacion advertencia : resultado.getAdvertencias()) {
+                problemas.add(new ProblemsPanel.Problem(tipoError(advertencia), advertencia.getArchivo(), advertencia.getMensaje(), advertencia.getLinea(), advertencia.getColumna()));
+            }
             outputPanel.getProblems().setProblems(problemas);
             outputPanel.getSymbols().setRows(resultado.getSimbolos().toArray(new Object[0][]));
             outputPanel.getTipos().setRows(resultado.getTipos().toArray(new Object[0][]));
@@ -410,6 +413,9 @@ public final class MainFrame extends JFrame {
                 outputPanel.selectTab(0);
                 statusBar.setMessage("Compilacion con errores: " + name);
                 return;
+            }
+            if (!resultado.getAdvertencias().isEmpty()) {
+                outputPanel.getLog().warning("Compilacion finalizada con " + resultado.getAdvertencias().size() + " advertencia(s).");
             }
             outputPanel.getLog().success("Analisis semantico completado.");
             outputPanel.selectTab(1);
@@ -516,6 +522,7 @@ public final class MainFrame extends JFrame {
             case LEXICO -> "Léxico";
             case SINTACTICO -> "Sintáctico";
             case SEMANTICO -> "Semántico";
+            case ADVERTENCIA -> "Advertencia";
         };
     }
 

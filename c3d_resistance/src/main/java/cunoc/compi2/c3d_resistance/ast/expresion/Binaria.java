@@ -155,6 +155,9 @@ public class Binaria extends Nodo {
         if (tipo.getTipo() == Tipo.LITTERA) {
             return "char_to_str";
         }
+        if (tipo.getTipo() == Tipo.BOOL) {
+            return "bool_to_str";
+        }
         return tipo.getTipo() == Tipo.DECIMALIS ? "float_to_str" : "to_str";
     }
 
