@@ -39,6 +39,7 @@ public final class ProblemsPanel extends JPanel {
     private static final Color LEXICAL = new Color(0xE3A33B);
     private static final Color SYNTACTIC = new Color(0xE06C5A);
     private static final Color SEMANTIC = new Color(0x8FA6E8);
+    private static final Color WARNING = new Color(0xE3A33B);
 
     private final DefaultTableModel model;
     private final JTable table;
@@ -93,7 +94,7 @@ public final class ProblemsPanel extends JPanel {
             }
         });
 
-        typeFilter = new JComboBox<>(new String[]{"Todos", "Léxico", "Sintáctico", "Semántico"});
+        typeFilter = new JComboBox<>(new String[]{"Todos", "Léxico", "Sintáctico", "Semántico", "Advertencia"});
         typeFilter.setPreferredSize(new Dimension(130, 28));
         typeFilter.addActionListener(e -> applyFilter());
 
@@ -218,6 +219,7 @@ public final class ProblemsPanel extends JPanel {
                     case "Léxico" -> LEXICAL;
                     case "Sintáctico" -> SYNTACTIC;
                     case "Semántico" -> SEMANTIC;
+                    case "Advertencia" -> WARNING;
                     default -> table.getForeground();
                 });
             }

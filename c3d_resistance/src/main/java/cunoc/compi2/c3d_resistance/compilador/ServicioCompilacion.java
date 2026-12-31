@@ -14,6 +14,7 @@ import cunoc.compi2.c3d_resistance.c3d.NormalizadorCadenas;
 import cunoc.compi2.c3d_resistance.c3d.Operando;
 import cunoc.compi2.c3d_resistance.c3d.TipoOperando;
 import cunoc.compi2.c3d_resistance.generador.GeneradorC;
+import cunoc.compi2.c3d_resistance.riscv.generacion.GeneradorRiscV;
 import cunoc.compi2.c3d_resistance.ast.builders.YAstBuilder;
 import cunoc.compi2.c3d_resistance.ast.builders.ZetarianoAstBuilder;
 import cunoc.compi2.c3d_resistance.ast.programa.Programa;
@@ -369,6 +370,7 @@ public class ServicioCompilacion {
         }
         List<Cuadrupla> cuadruplas = new ArrayList<>();
         String codigoC = "";
+        String codigoRiscV = "";
         int strideMaximo = 64;
         List<Cuadrupla> cuadruplasCrudas = List.of();
         if (errores.isEmpty()) {
@@ -400,8 +402,13 @@ public class ServicioCompilacion {
             List<Cuadrupla> expandidas = new NormalizadorCadenas().normalizar(cuadruplasCrudas);
             cuadruplas = new NormalizadorC3D(contexto.getTablaTipos(), strideMaximo).normalizar(expandidas);
             codigoC = new GeneradorC().generar(cuadruplas);
+            codigoRiscV = new GeneradorRiscV().generar(cuadruplas);
         }
-        return new ResultadoCompilacion(errores, construirFilasSimbolos(contexto), construirFilasTipos(contexto), cuadruplas, cuadruplasCrudas, codigoC, strideMaximo);
+        List<ErrorCompilacion> advertencias = new ArrayList<>();
+        for (ErrorSemantico advertencia : contexto.getAdvertencias()) {
+            advertencias.add(new ErrorCompilacion(TipoError.ADVERTENCIA, advertencia.getMensaje(), advertencia.getLinea(), advertencia.getColumna(), advertencia.getArchivo()));
+        }
+        return new ResultadoCompilacion(errores, advertencias, construirFilasSimbolos(contexto), construirFilasTipos(contexto), cuadruplas, cuadruplasCrudas, codigoC, codigoRiscV, strideMaximo);
     }
 
     private Programa parsearPiglatin(String codigo, GestorErrores gestorErrores) {

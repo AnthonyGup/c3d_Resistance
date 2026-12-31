@@ -44,13 +44,15 @@ public class Imprimir extends Nodo {
             }
             String operacion = "print_d";
             TipoSemantico tipo = valor.getTipo();
-            if (tipo != null && tipo.getTipo() == Tipo.DECIMALIS) {
-                operacion = "print_f";
-            }
-            if (tipo != null && tipo.getTipo() == Tipo.TEXTUM) {
-                operacion = "print_str";
-            } else if (tipo != null && tipo.getTipo() == Tipo.LITTERA) {
-                operacion = "print_c";
+            if (tipo != null) {
+                switch (tipo.getTipo()) {
+                    case DECIMALIS -> operacion = "print_f";
+                    case TEXTUM -> operacion = "print_str";
+                    case LITTERA -> operacion = "print_c";
+                    case BOOL -> operacion = "print_bool";
+                    default -> {
+                    }
+                }
             }
             ctx.emitir(operacion, valor.getLugar(), null, null);
         }

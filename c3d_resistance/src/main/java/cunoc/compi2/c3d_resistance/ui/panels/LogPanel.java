@@ -3,14 +3,26 @@ package cunoc.compi2.c3d_resistance.ui.panels;
 import cunoc.compi2.c3d_resistance.ui.util.Icons;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.FlowLayout;
 import java.awt.Font;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
+import java.io.Reader;
+import java.lang.reflect.InvocationTargetException;
+import java.nio.charset.Charset;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextField;
 import javax.swing.JTextPane;
+import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultStyledDocument;
@@ -25,9 +37,14 @@ public final class LogPanel extends JPanel {
     private static final Color WARNING = new Color(0xE3A33B);
     private static final Color ERROR = new Color(0xE06C5A);
     private static final Color MUTED = new Color(0x8A94A6);
+    private static final Color ENTRADA = new Color(0x3B82F6);
+    private static final int MAXIMO = 200_000;
 
     private final JTextPane textPane;
     private final StyledDocument document;
+    private final JTextField entrada = new JTextField();
+    private final JButton detener = new JButton("Detener");
+    private volatile Process proceso;
 
     public LogPanel() {
         super(new BorderLayout());
@@ -43,16 +60,137 @@ public final class LogPanel extends JPanel {
         clearButton.putClientProperty("JButton.buttonType", "toolBarButton");
         clearButton.addActionListener(e -> clear());
 
+        detener.setToolTipText("Detener el programa en ejecución");
+        detener.setFocusable(false);
+        detener.setEnabled(false);
+        detener.putClientProperty("JButton.buttonType", "toolBarButton");
+        detener.addActionListener(e -> detener());
+
+        JPanel botones = new JPanel(new FlowLayout(FlowLayout.RIGHT, 6, 0));
+        botones.add(detener);
+        botones.add(clearButton);
+
         JPanel toolbar = new JPanel(new BorderLayout());
         toolbar.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
-        toolbar.add(clearButton, BorderLayout.EAST);
+        toolbar.add(botones, BorderLayout.EAST);
 
         JScrollPane scrollPane = new JScrollPane(textPane);
         scrollPane.setBorder(BorderFactory.createEmptyBorder());
 
+        entrada.setEnabled(false);
+        entrada.setFont(textPane.getFont());
+        entrada.addActionListener(e -> enviar());
+        JPanel barraEntrada = new JPanel(new BorderLayout(8, 0));
+        barraEntrada.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 8));
+        barraEntrada.add(new JLabel("Entrada (Enter para enviar):"), BorderLayout.WEST);
+        barraEntrada.add(entrada, BorderLayout.CENTER);
+
         add(toolbar, BorderLayout.NORTH);
         add(scrollPane, BorderLayout.CENTER);
+        add(barraEntrada, BorderLayout.SOUTH);
         createStyles();
+        // Sin esto, un programa esperando datos seguiria vivo despues de cerrar el IDE.
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            Process actual = proceso;
+            if (actual != null) {
+                actual.destroyForcibly();
+            }
+        }));
+    }
+
+    /** Ejecuta el comando mostrando su salida aqui y enviandole lo que se escriba en la entrada. */
+    public void ejecutar(List<String> comando) {
+        detener();
+        Process nuevo;
+        try {
+            nuevo = new ProcessBuilder(comando).redirectErrorStream(true).start();
+        } catch (IOException e) {
+            error("No se pudo ejecutar: " + e.getMessage());
+            return;
+        }
+        proceso = nuevo;
+        entrada.setEnabled(true);
+        detener.setEnabled(true);
+        SwingUtilities.invokeLater(entrada::requestFocusInWindow);
+        Thread lector = new Thread(() -> leerSalida(nuevo), "salida-programa");
+        lector.setDaemon(true);
+        lector.start();
+    }
+
+    public void detener() {
+        Process actual = proceso;
+        if (actual == null) {
+            return;
+        }
+        finalizar();
+        actual.destroyForcibly();
+        try {
+            // Hay que esperar: Windows no deja recompilar un .exe que aun esta abierto.
+            actual.waitFor(2, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        warning("Programa detenido.");
+    }
+
+    private void finalizar() {
+        proceso = null;
+        entrada.setText("");
+        entrada.setEnabled(false);
+        detener.setEnabled(false);
+    }
+
+    private void leerSalida(Process actual) {
+        try (Reader lectura = new InputStreamReader(actual.getInputStream(), Charset.defaultCharset())) {
+            char[] bloque = new char[4096];
+            int leidos;
+            while ((leidos = lectura.read(bloque)) >= 0) {
+                String texto = new String(bloque, 0, leidos).replace("\r", "");
+                // Esperar a la interfaz evita que un ciclo sin fin la sature.
+                SwingUtilities.invokeAndWait(() -> {
+                    if (proceso == actual) {
+                        escribir(texto, "info");
+                    }
+                });
+            }
+            int codigo = actual.waitFor();
+            SwingUtilities.invokeLater(() -> {
+                if (proceso != actual) {
+                    return;
+                }
+                finalizar();
+                if (codigo == 0) {
+                    success("Programa terminado (código 0).");
+                } else {
+                    error("Programa terminado con código " + codigo + ".");
+                }
+            });
+        } catch (IOException | InvocationTargetException e) {
+            SwingUtilities.invokeLater(() -> {
+                if (proceso == actual) {
+                    detener();
+                }
+            });
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private void enviar() {
+        Process actual = proceso;
+        if (actual == null) {
+            return;
+        }
+        String linea = entrada.getText();
+        entrada.setText("");
+        escribir(linea + "\n", "entrada");
+        try {
+            OutputStream destino = actual.getOutputStream();
+            destino.write((linea + "\n").getBytes(Charset.defaultCharset()));
+            destino.flush();
+        } catch (IOException e) {
+            warning("El programa ya no recibe datos.");
+        }
     }
 
     public void info(String message) {
@@ -87,7 +225,8 @@ public final class LogPanel extends JPanel {
     }
 
     public void applyFont(Font font) {
-        for (String name : new String[]{"info", "success", "warning", "error", "timestamp"}) {
+        entrada.setFont(font);
+        for (String name : new String[]{"info", "success", "warning", "error", "timestamp", "entrada"}) {
             Style style = document.getStyle(name);
             StyleConstants.setFontFamily(style, font.getFamily());
             StyleConstants.setFontSize(style, name.equals("timestamp") ? Math.max(10, font.getSize() - 1) : font.getSize());
@@ -95,10 +234,28 @@ public final class LogPanel extends JPanel {
     }
 
     private void append(String message, String styleName) {
+        // La salida de un programa puede haber dejado la linea a medias.
+        if (document.getLength() > 0 && !textoFinal().equals("\n")) {
+            escribir("\n", "info");
+        }
+        escribir("[" + LocalTime.now().format(TIME) + "] ", "timestamp");
+        escribir(message + "\n", styleName);
+    }
+
+    private String textoFinal() {
         try {
-            document.insertString(document.getLength(),
-                    "[" + LocalTime.now().format(TIME) + "] ", document.getStyle("timestamp"));
-            document.insertString(document.getLength(), message + "\n", document.getStyle(styleName));
+            return document.getText(document.getLength() - 1, 1);
+        } catch (BadLocationException e) {
+            return "\n";
+        }
+    }
+
+    private void escribir(String texto, String styleName) {
+        try {
+            document.insertString(document.getLength(), texto, document.getStyle(styleName));
+            if (document.getLength() > MAXIMO) {
+                document.remove(0, document.getLength() - MAXIMO / 2);
+            }
             textPane.setCaretPosition(document.getLength());
         } catch (BadLocationException ignored) {
         }
@@ -123,6 +280,9 @@ public final class LogPanel extends JPanel {
 
         Style error = document.addStyle("error", base);
         StyleConstants.setForeground(error, ERROR);
+
+        Style escrito = document.addStyle("entrada", base);
+        StyleConstants.setForeground(escrito, ENTRADA);
 
         textPane.setBackground(background());
         textPane.setForeground(foreground());

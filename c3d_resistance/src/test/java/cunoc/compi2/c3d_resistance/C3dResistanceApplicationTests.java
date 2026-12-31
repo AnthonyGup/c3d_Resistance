@@ -10,6 +10,7 @@ import java.io.IOException;
 
 import cunoc.compi2.c3d_resistance.compilador.ResultadoCompilacion;
 import cunoc.compi2.c3d_resistance.compilador.ServicioCompilacion;
+import cunoc.compi2.c3d_resistance.riscv.ejecucion.EjecutorRars;
 import cunoc.compi2.c3d_resistance.ui.highlight.PigLatinTokenMaker;
 import java.util.ArrayList;
 import java.util.List;
@@ -387,6 +388,32 @@ class C3dResistanceApplicationTests {
         Files.writeString(b.resolve("Otra.z"), "package b;\nimport a.Caja;\n"
                 + "public class Otra extends Caja { public int ver() { return heredable + libre; } }");
         assertFalse(new ServicioCompilacion().compilar(principal, codigo).hayErrores());
+    }
+
+    @Test
+    void rarsLeeEntradasEscritasYDaLoMismoQueC(@TempDir Path carpeta) throws Exception {
+        String codigo = """
+                VARIABILES>
+                esto precio : decimalis 0.0;
+                esto letra : littera 'a';
+                esto nombre : textum "";
+                esto n : numerus 0;
+
+                MAIOR>
+                precio <<;
+                letra <<;
+                nombre <<;
+                n <<;
+                >> "R: " + precio + " " + letra + " " + nombre + " " + n;
+                FINIS;
+                """;
+        String entrada = "-3.75\nZ\nMaria Jose\n-12\n";
+        String esperado = "R: -3.750000 Z Maria Jose -12\n";
+        assertEquals(esperado, compilarYEjecutar(carpeta, codigo, entrada));
+
+        ResultadoCompilacion resultado = new ServicioCompilacion().compilar(carpeta.resolve("main.pig"), codigo);
+        Path asm = Files.writeString(carpeta.resolve("main.s"), resultado.getCodigoRiscV());
+        assertEquals(esperado, ejecutar(entrada, EjecutorRars.comandoInteractivo(asm).toArray(String[]::new)));
     }
 
     private String compilarYEjecutar(Path carpeta, String codigo) throws Exception {

@@ -30,7 +30,6 @@ public class Retorno extends Nodo {
             ctx.reportar("La sentencia 'retornar' solo puede usarse dentro de una funcion o metodo", getLinea(), getColumna());
             return TipoSemantico.de(Tipo.VOID);
         }
-        ctx.registrarRetorno();
         TipoSemantico tipoRetorno = ctx.getTipoRetornoActual();
         if (expresion == null) {
             if (tipoRetorno != null && tipoRetorno.getTipo() != Tipo.VOID) {
