@@ -441,6 +441,7 @@ public final class MainFrame extends JFrame {
             outputPanel.selectTab(1);
             return;
         }
+        outputPanel.getLog().detener();
         outputPanel.getLog().info("Compilando código C...");
         outputPanel.selectTab(1);
         new SwingWorker<ServicioC.Resultado, Void>() {
@@ -467,6 +468,7 @@ public final class MainFrame extends JFrame {
             outputPanel.selectTab(1);
             return;
         }
+        outputPanel.getLog().detener();
         outputPanel.getLog().info("Ejecutando código C...");
         outputPanel.selectTab(1);
         new SwingWorker<ServicioC.Resultado, Void>() {
