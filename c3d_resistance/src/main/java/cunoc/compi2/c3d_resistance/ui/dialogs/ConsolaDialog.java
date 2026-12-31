@@ -10,7 +10,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.Reader;
 import java.nio.charset.Charset;
-import java.nio.file.Path;
+import java.util.List;
 import javax.swing.BorderFactory;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -27,8 +27,8 @@ public final class ConsolaDialog extends JDialog {
     private final JTextField entrada = new JTextField();
     private Process proceso;
 
-    public ConsolaDialog(Frame padre, Path ejecutable) {
-        super(padre, "Ejecución del programa", false);
+    public ConsolaDialog(Frame padre, String titulo, List<String> comando) {
+        super(padre, titulo, false);
         salida.setEditable(false);
         salida.setFont(EditorPanel.defaultEditorFont());
         entrada.setFont(EditorPanel.defaultEditorFont());
@@ -57,12 +57,12 @@ public final class ConsolaDialog extends JDialog {
         });
         pack();
         setLocationRelativeTo(padre);
-        iniciar(ejecutable);
+        iniciar(comando);
     }
 
-    private void iniciar(Path ejecutable) {
+    private void iniciar(List<String> comando) {
         try {
-            proceso = new ProcessBuilder(ejecutable.toString()).redirectErrorStream(true).start();
+            proceso = new ProcessBuilder(comando).redirectErrorStream(true).start();
         } catch (IOException e) {
             agregar("No se pudo ejecutar: " + e.getMessage());
             entrada.setEnabled(false);

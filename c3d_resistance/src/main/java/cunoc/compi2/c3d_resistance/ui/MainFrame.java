@@ -17,6 +17,7 @@ import cunoc.compi2.c3d_resistance.ui.panels.StatusBar;
 import cunoc.compi2.c3d_resistance.ui.theme.ThemeManager;
 import cunoc.compi2.c3d_resistance.ui.util.Icons;
 import cunoc.compi2.c3d_resistance.ui.util.ServicioC;
+import cunoc.compi2.c3d_resistance.riscv.ejecucion.EjecutorRars;
 import cunoc.compi2.c3d_resistance.ui.dialogs.ConsolaDialog;
 import cunoc.compi2.c3d_resistance.ui.workspace.WorkspaceManager;
 import java.awt.BorderLayout;
@@ -84,6 +85,7 @@ public final class MainFrame extends JFrame {
                 this::openFolderAction, this::newFileAction, this::showAbout);
         outputPanel = new OutputPanel(false, this::navigateTo);
         outputPanel.setOnCActions(this::compilarCAction, this::ejecutarCAction);
+        outputPanel.getRiscvViewer().setOnPrimaryAction(this::ejecutarRiscVAction);
         outputPanel.setStatusConsumer(statusBar::setMessage);
         servicioCompilacion = new ServicioCompilacion();
 
@@ -407,6 +409,7 @@ public final class MainFrame extends JFrame {
             outputPanel.getTipos().setRows(resultado.getTipos().toArray(new Object[0][]));
             outputPanel.getQuadruples().setRows(construirFilasCuadruplas(resultado.getCuadruplas()));
             outputPanel.getCViewer().setContent(resultado.getCodigoC());
+            outputPanel.getRiscvViewer().setContent(resultado.getCodigoRiscV());
 
             if (resultado.hayErrores()) {
                 outputPanel.getLog().error("Compilacion finalizada con " + resultado.getErrores().size() + " error(es).");
@@ -481,7 +484,8 @@ public final class MainFrame extends JFrame {
                         registrarResultadoC(resultado, "Ejecución de C", true);
                         return;
                     }
-                    new ConsolaDialog(MainFrame.this, resultado.ejecutable()).setVisible(true);
+                    new ConsolaDialog(MainFrame.this, "Ejecución del programa",
+                            java.util.List.of(resultado.ejecutable().toString())).setVisible(true);
                 } catch (Exception e) {
                     outputPanel.getLog().error("Error al ejecutar código C: " + e.getMessage());
                 }
@@ -507,6 +511,26 @@ public final class MainFrame extends JFrame {
             }
         }
         statusBar.setMessage(etiqueta + " completada.");
+    }
+
+    private void ejecutarRiscVAction() {
+        String codigo = outputPanel.getRiscvViewer().getContent();
+        if (codigo == null || codigo.isBlank()) {
+            outputPanel.getLog().warning("No hay codigo RISC-V para ejecutar.");
+            outputPanel.selectTab(1);
+            return;
+        }
+        outputPanel.getLog().info("Ejecutando codigo RISC-V en RARS...");
+        outputPanel.selectTab(1);
+        try {
+            java.nio.file.Path asm = java.nio.file.Files.createTempFile("c3d_riscv_", ".s");
+            asm.toFile().deleteOnExit();
+            java.nio.file.Files.writeString(asm, codigo);
+            new ConsolaDialog(this, "Ejecución RISC-V (RARS)", EjecutorRars.comandoInteractivo(asm))
+                    .setVisible(true);
+        } catch (java.io.IOException | java.net.URISyntaxException e) {
+            outputPanel.getLog().error("Error al ejecutar RISC-V: " + e.getMessage());
+        }
     }
 
     private void escribirSalidaC(String salida) {

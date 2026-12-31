@@ -36,6 +36,14 @@
             <artifactId>rsyntaxtextarea</artifactId>
             <version>${rsyntaxtextarea.version}</version>
         </dependency>
+        <!-- RARS 1.6 (simulador RISC-V embebido) - no esta en Maven Central -->
+        <dependency>
+            <groupId>rars</groupId>
+            <artifactId>rars</artifactId>
+            <version>1.6</version>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/libs/rars.jar</systemPath>
+        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
@@ -124,11 +132,31 @@
                 </executions>
             </plugin>
 
+            <!-- RARS es una dependencia system local; incluir sus clases/recursos en el JAR -->
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-antrun-plugin</artifactId>
                 <version>3.1.0</version>
                 <executions>
+                    <execution>
+                        <id>include-rars</id>
+                        <phase>process-classes</phase>
+                        <goals>
+                            <goal>run</goal>
+                        </goals>
+                        <configuration>
+                            <target>
+                                <unzip src="${project.basedir}/libs/rars.jar" dest="${project.build.outputDirectory}">
+                                    <patternset>
+                                        <exclude name="META-INF/MANIFEST.MF"/>
+                                        <exclude name="META-INF/*.SF"/>
+                                        <exclude name="META-INF/*.RSA"/>
+                                        <exclude name="META-INF/*.DSA"/>
+                                    </patternset>
+                                </unzip>
+                            </target>
+                        </configuration>
+                    </execution>
                     <execution>
                         <id>remove-original-jar</id>
                         <phase>package</phase>
