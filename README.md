@@ -51,10 +51,12 @@ cd c3d_resistance
 .\mvnw.cmd exec:java
 ```
 
+Para compilar el código C se necesita `gcc`. Para ejecutar desde el código use `.\mvnw.cmd clean process-classes exec:java`.
+
 Empaquetar y ejecutar:
 
 ```bash
-./mvnw package
+./mvnw clean package
 java -jar target/c3d_resistance-0.0.1-SNAPSHOT.jar
 ```
 
@@ -64,15 +66,21 @@ java -jar target/c3d_resistance-0.0.1-SNAPSHOT.jar
 c3d_Resistance/
 ├── README.md
 ├── docs/
-│   └── manual-tecnico.md
+│   ├── manual-tecnico.md
+│   ├── manual-usuario.md
+│   ├── diagrama-clases.md
+│   ├── gramaticas.md
+│   ├── ejemplo/
+│   └── img/
 └── c3d_resistance/
     ├── pom.xml
+    ├── libs/
     └── src/
         ├── main/
         │   ├── antlr4/cunoc/compi2/lenguajes/
         │   │   ├── y/
         │   │   ├── zetariano/
-        │   │   └── piglatino/
+        │   │   └── piglatin/
         │   └── java/cunoc/compi2/c3d_resistance/
         └── test/java/cunoc/compi2/c3d_resistance/
 ```
@@ -146,7 +154,6 @@ Código fuente
 ## Documentación
 
 - [Manual técnico](docs/manual-tecnico.md)
-
-## Estado
-
-Configuración base completada: Maven puro, ANTLR4, FlatLaf, JUnit y estructura de gramáticas. La implementación del compilador y del IDE se desarrollará por fases.
+- [Manual de usuario](docs/manual-usuario.md)
+- [Diagrama de clases](docs/diagrama-clases.md)
+- [Gramáticas](docs/gramaticas.md)

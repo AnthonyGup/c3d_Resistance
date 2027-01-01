@@ -1,588 +1,297 @@
-# Manual técnico - c3d_Resistance
+# Manual técnico — c3d_Resistance
 
-## 1. Información general
+## 1. Descripción
 
-`c3d_Resistance` es un compilador e IDE de escritorio para tres lenguajes de alto nivel: Y?, Zetariano y Pig Latin. El sistema integra los requerimientos de los proyectos 1 y 2 del curso Organización de Lenguajes y Compiladores 2.
+`c3d_Resistance` es un compilador con IDE de escritorio para tres lenguajes: **Y?** (`.y`), **Zetariano** (`.z`) y **Pig Latin** (`.pig`). Analiza el código fuente, genera código de tres direcciones en forma de cuartetas y, a partir de ellas, produce **C** y ensamblador **RISC-V**.
 
-El compilador valida el código fuente, construye una representación intermedia basada en cuartetas (C3D) y genera como salida código C y ensamblador RISC-V. El IDE permite editar, compilar y administrar los archivos del proyecto.
+Documentos relacionados:
 
-## 2. Objetivos
+- [Manual de usuario](manual-usuario.md)
+- [Diagrama de clases](diagrama-clases.md)
+- [Gramáticas completas](gramaticas.md)
 
-- Validar léxica, sintáctica y semánticamente los tres lenguajes.
-- Generar cuartetas como representación intermedia.
-- Producir código C funcional a partir de las cuartetas.
-- Producir ensamblador RISC-V funcional a partir de las cuartetas.
-- Aplicar conceptos de stack y heap.
-- Ofrecer un IDE amigable con resaltado en tiempo real y gestión de archivos.
+## 2. Tecnologías utilizadas
 
-## 3. Requisitos y dependencias
-
-| Elemento | Versión | Uso |
+| Tecnología | Versión | Uso |
 | --- | --- | --- |
-| JDK | 21+ | Compilación y ejecución |
-| Maven | 3.9+ | Construcción |
-| ANTLR4 Runtime | 4.13.2 | Ejecución de lexers y parsers |
-| ANTLR4 Maven Plugin | 4.13.2 | Generación de código a partir de gramáticas |
-| FlatLaf | 3.5.4 | Apariencia moderna de Swing |
-| JUnit Jupiter | 5.11.4 | Pruebas unitarias |
+| Java (JDK) | 21 o superior | Lenguaje de implementación |
+| Maven (incluido como `mvnw`) | 3.9+ | Construcción y empaquetado |
+| ANTLR4 | 4.13.2 | Análisis léxico y sintáctico |
+| Swing | del JDK | Interfaz gráfica |
+| FlatLaf | 3.5.4 | Temas claro y oscuro |
+| RSyntaxTextArea | 3.3.4 | Componente de editor. El coloreado de Y?, Zetariano, Pig Latin, C y RISC-V lo hacen lexers propios (`ui.highlight`) |
+| RARS | 1.6 (`libs/rars.jar`) | Ensamblar y ejecutar el código RISC-V |
+| GCC (externo) | cualquiera con C11 | Compilar y ejecutar el código C generado |
+| JUnit Jupiter | 5.11.4 | Pruebas |
 
-Dependencias del JDK usadas sin librerías externas:
+## 3. Construcción y ejecución
 
-- Swing (`JFrame`, `JTree`, `JTabbedPane`, `JTextPane`, `StyledDocument`).
-- `ProcessBuilder` para invocar compiladores externos.
-- `StringBuilder` para la emisión de C3D, C y RISC-V.
+Desde la carpeta `c3d_resistance`:
 
-Herramientas externas opcionales para validar la salida:
+```powershell
+.\mvnw.cmd clean test                            # pruebas
+.\mvnw.cmd clean process-classes exec:java       # ejecutar desde el código
+.\mvnw.cmd clean package                         # generar el JAR
+java -jar target\c3d_resistance-0.0.1-SNAPSHOT.jar
+```
 
-- GCC para compilar el código C generado.
-- Toolchain RISC-V y QEMU o Spike para ejecutar el ensamblador generado.
+El JAR incluye todas las dependencias, también RARS (`maven-antrun-plugin` descomprime `libs/rars.jar` y `maven-shade-plugin` empaqueta). GCC no se incluye.
+
+Las pruebas que compilan C necesitan `gcc` en el `PATH`.
 
 ## 4. Arquitectura
 
-### 4.1 Capas
+### 4.1 Paquetes
 
-| Capa | Responsabilidad |
+Paquete base: `cunoc.compi2.c3d_resistance`.
+
+| Paquete | Responsabilidad |
 | --- | --- |
-| Presentación | Ventana principal, editor, árbol de archivos y consola de errores |
-| Servicios | Orquestación de compilación y gestión de workspace |
-| Compilador | Lexer, parser, análisis semántico y generación de cuartetas |
-| Backends | Traducción de cuartetas a C y a RISC-V |
-| Soporte | Tabla de símbolos, tipos, manejo de errores y utilidades |
+| `ui`, `ui.panels`, `ui.dialogs` | Ventana principal, paneles y diálogos |
+| `ui.highlight`, `ui.theme`, `ui.util`, `ui.workspace` | Coloreado, temas, iconos, llamada a GCC y manejo de archivos |
+| `compilador` | `ServicioCompilacion`: dirige todo el proceso |
+| `ast`, `ast.builders` | Árbol de sintaxis y visitors que lo construyen |
+| `semantico` | Tabla de símbolos, tabla de tipos y análisis de flujo |
+| `errores` | Errores léxicos, sintácticos y semánticos |
+| `c3d` | Cuartetas y sus normalizadores |
+| `generador` | Backend de C |
+| `riscv.generacion`, `riscv.ejecucion` | Backend RISC-V y ejecución con RARS |
 
-### 4.2 Diagrama de clases
+Las gramáticas están en `src/main/antlr4/cunoc/compi2/lenguajes/{y,zetariano,piglatin}`. El diagrama de clases está en [diagrama-clases.md](diagrama-clases.md).
+
+### 4.2 Flujo de compilación
 
 ```mermaid
-classDiagram
-    class C3dResistanceApplication {
-        +main(String[] args)
-    }
-    class MainFrame {
-        +openFile(Path)
-        +saveFile()
-        +compile()
-    }
-    class EditorPanel {
-        +setContent(String)
-        +getContent()
-        +highlight()
-    }
-    class FileTreePanel {
-        +refresh()
-        +openSelected()
-    }
-    class ConsolePanel {
-        +showErrors(List)
-        +showOutput(String)
-    }
-    class WorkspaceManager {
-        +open(Path)
-        +save(Path, String)
-        +download(Path)
-    }
-    class CompilerService {
-        +compile(String source, Language lang) CompilationResult
-    }
-    class LanguageProvider {
-        <<interface>>
-        +createLexer()
-        +createParser()
-        +createSemanticAnalyzer()
-    }
-    class SemanticAnalyzer {
-        +analyze()
-    }
-    class SymbolTable {
-        +declare(Symbol)
-        +resolve(String)
-        +enterScope()
-        +exitScope()
-    }
-    class Symbol {
-        +name
-        +type
-        +scope
-        +memory
-    }
-    class Quadruple {
-        +operator
-        +arg1
-        +arg2
-        +result
-    }
-    class IntermediateCodeGenerator {
-        +generate()
-    }
-    class CCodeGenerator {
-        +generate(List~Quadruple~) String
-    }
-    class RiscVCodeGenerator {
-        +generate(List~Quadruple~) String
-    }
-    class SyntaxHighlighter {
-        +apply(StyledDocument, String)
-    }
-    class ErrorReporter {
-        +add(LexicalError)
-        +add(SyntaxError)
-        +add(SemanticError)
-    }
-
-    MainFrame --> EditorPanel
-    MainFrame --> FileTreePanel
-    MainFrame --> ConsolePanel
-    MainFrame --> CompilerService
-    MainFrame --> WorkspaceManager
-    EditorPanel --> SyntaxHighlighter
-    CompilerService --> LanguageProvider
-    CompilerService --> SemanticAnalyzer
-    CompilerService --> IntermediateCodeGenerator
-    CompilerService --> CCodeGenerator
-    CompilerService --> RiscVCodeGenerator
-    CompilerService --> ErrorReporter
-    SemanticAnalyzer --> SymbolTable
-    SymbolTable --> Symbol
-    IntermediateCodeGenerator --> Quadruple
+flowchart TD
+    F["Archivo .y / .z / .pig"] --> P["Lexer y parser ANTLR4"]
+    P --> A["AstBuilder: construye el AST"]
+    A --> I["Resuelve imports y paquetes"]
+    I --> S["Nodo.analizar(): semántica"]
+    S -->|hay errores| E["Panel Problemas"]
+    S -->|sin errores| D["Nodo.generar(): cuartetas"]
+    D --> N1["NormalizadorCadenas"]
+    N1 --> N2["NormalizadorC3D"]
+    N2 --> C["GeneradorC"]
+    N2 --> R["GeneradorRiscV"]
+    C --> G["gcc"]
+    R --> RA["RARS"]
 ```
 
-### 4.3 Estructura de paquetes prevista
+Pasos que ejecuta `ServicioCompilacion.compilar`:
 
-```text
-cunoc.compi2.c3d_resistance
-├── app
-├── ui
-├── compiler
-│   ├── common
-│   ├── y
-│   ├── zetariano
-│   └── piglatino
-├── ir
-├── backend
-│   ├── c
-│   └── riscv
-├── workspace
-└── highlighting
-```
+1. Analiza el archivo principal según su extensión. Si hay errores léxicos o sintácticos, no construye su AST.
+2. Sigue los `import` de forma recursiva. Un `.z` solo puede importar otros `.z`.
+3. Valida que los `package` coincidan con las carpetas.
+4. Cada nodo del AST se analiza con `analizar(ContextoSemantico)`.
+5. Solo si no hay errores, cada nodo emite cuartetas con `generar(ContextoC3D)`.
+6. `NormalizadorCadenas` convierte operaciones de texto y booleanos en operaciones simples de heap.
+7. `NormalizadorC3D` convierte llamadas, retornos, campos y arreglos en movimientos sobre `stack`, `heap` y `P`.
+8. `GeneradorC` y `GeneradorRiscV` traducen la misma lista de cuartetas.
 
-Las gramáticas se ubican en:
+## 5. Análisis léxico y sintáctico
 
-```text
-src/main/antlr4/cunoc/compi2/lenguajes/
-├── y/
-├── zetariano/
-└── piglatino/
-```
+Los genera ANTLR4 durante la fase `generate-sources`, con `visitor=true`, `listener=true` y `treatWarningsAsErrors=true`. `ErrorSintaxisListener` recoge los errores con línea y columna en `GestorErrores`.
 
-## 5. Pipeline de compilación
+Y? usa indentación: `YLexer` produce los tokens `INDENT` y `DEDENT` (una tabulación cuenta como 4 espacios) e ignora los saltos de línea dentro de `()`, `[]` y `{}`.
 
-### 5.1 Análisis léxico
+## 6. Palabras reservadas y símbolos
 
-Se implementa con un lexer generado por ANTLR4. Produce tokens con línea y columna. Los errores léxicos se registran sin detener el análisis y se reportan al IDE.
+La gramática completa de cada lenguaje está en [gramaticas.md](gramaticas.md). Los tres lenguajes distinguen mayúsculas, admiten comentarios `//` y `/* */`, y usan identificadores `[a-zA-Z_][a-zA-Z0-9_]*`.
 
-### 5.2 Análisis sintáctico
-
-Se implementa con un parser generado por ANTLR4. Utiliza un listener o visitor para recorrer el árbol y construir la representación semántica. Los errores sintácticos se recuperan con las estrategias de ANTLR y se reportan con ubicación.
-
-### 5.3 Análisis semántico
-
-Verifica:
-
-- Declaración y uso de variables.
-- Ámbitos y visibilidad.
-- Compatibilidad y promoción de tipos.
-- Llamadas a funciones y métodos, cantidad y tipos de argumentos.
-- Acceso a arreglos y estructuras.
-- Retornos de funciones.
-- Reglas específicas de POO en Zetariano: acceso, herencia, sobreescritura y `this`.
-
-### 5.4 Representación intermedia
-
-Se generan cuartetas con el formato `(operador, arg1, arg2, resultado)`. Los temporales se nombran `t0`, `t1`, ... y las etiquetas `L0`, `L1`, ...
-
-### 5.5 Backends
-
-- Backend C: traduce las cuartetas a código C compilable.
-- Backend RISC-V: traduce las cuartetas a ensamblador RISC-V con convención de llamadas.
-
-## 6. Integración ANTLR4
-
-El plugin `antlr4-maven-plugin` procesa las gramáticas durante `generate-sources` y genera lexer, parser, listeners y visitors.
-
-Configuración aplicada:
-
-- `visitor=true`
-- `listener=true`
-- `treatWarningsAsErrors=true`
-
-Flujo:
-
-```text
-.g4 -> generate-sources -> clases generadas -> compilación Java -> parser en ejecución
-```
-
-Cada lenguaje cuenta con su propia gramática y su propio paquete de análisis.
-
-## 7. Especificación de lenguajes
-
-### 7.1 Y?
-
-Lenguaje sensible a mayúsculas, inspirado en Python. Solo permite definir estructuras y funciones; no admite variables globales.
-
-Tipos primitivos: `entero`, `flotante`, `caracter`, `cadena`, `bool`.
-
-Estructuras:
-
-```text
-estructura Persona:
-    entero edad
-    cadena nombre
-    flotante promedio
-    caracter letra
-    entero miArray[10]
-    MiEstructura miEstructura
-```
-
-Funciones:
-
-```text
-definir funcionSinRetorno(entero miEntero):
-    miEntero = 90 * 10
-
-definir funcionConRetorno(entero miEntero) -> entero:
-    retornar 160
-```
-
-Paso de parámetros:
-
-- Tipos primitivos por valor.
-- Arreglos por referencia con sintaxis `[] entero miArray`.
-- Estructuras por referencia con sintaxis `{} MiEstructura miEstructura`.
-- Arreglos aplanados en bajo nivel.
-
-Control:
-
-- `si (condicion) entonces ... sino (condicion) entonces ... contrario ...`
-- `elegir (opcion) { caso 1: ... romper caso 2: ... romper siempre: ... romper }`
-- `para(entero i = 0; i < 10; i++):`
-- `mientras(condicion) hacer`
-- `hacer: ... mientras(condicion)`
-- `continuar` y `romper`
-
-Funciones especiales: `imprimir`, `leer`.
-
-### 7.2 Zetariano
-
-Lenguaje orientado a objetos inspirado en Java. El archivo debe llamarse igual que la clase principal y tener extensión `.z`.
-
-Tipos: `int`, `double`, `char`, `boolean`, `String`, arreglos y objetos.
-
-Clases y objetos:
-
-```java
-public class Persona {
-    String nombre;
-    int edad;
-
-    public Persona(String nombreParametro, int edadParametro) {
-        nombre = nombreParametro;
-        edad = edadParametro;
-    }
-
-    public Persona() {
-        nombre = "Sin nombre";
-        edad = 0;
-    }
-
-    public void saludar() {
-        println("Hola");
-    }
-}
-```
-
-Los objetos viven en el heap. El proyecto 1 no contempla encapsulamiento, herencia ni polimorfismo.
-
-Proyecto 2:
-
-- Encapsulamiento con `public`, `private`, `protected` y default.
-- Herencia con `extends`.
-- Polimorfismo con `@Override` obligatorio.
-- Uso de `this`.
-
-Control:
-
-- `if`, `else if`, `else`.
-- `switch`, `case`, `default`, `break`.
-- `for`, `while`, `do-while`, `continue`, `break`, `return`.
-
-Funciones especiales: `print`, `println`, `readln`.
-
-### 7.3 Pig Latin
-
-Lenguaje sensible a mayúsculas con secciones delimitadas por `##`.
-
-Secciones:
-
-- Importaciones: `import carpeta.Objeto1.z`, `import carpeta.Funciones.y`.
-- Variables globales: variables, arreglos y estructuras globales.
-- Función principal obligatoria.
-
-Tipos: `numerus`, `decimalis`, `littera`, `textum`, `verum`, `falsus`.
-
-Declaraciones:
-
-```text
-esto edad : numerus 20;
-esto cifrado : falsus;
-esto nombre : textum "Estudiante X";
-series mis_enteros[2] : numerus {1, 1};
-```
-
-Objetos:
-
-```text
-esto miObjeto : novus Persona(12, "Profesor") : Persona;
-esto otroObjeto : null : Persona;
-```
-
-Control:
-
-- `si (condicion) { } aliter { } finis;`
-- `dum (condicion) { } finis;`
-- `facere { } dum (condicion);`
-- `per (esto i : numerus 0; i < 10; i++) { }`
-- `perge` y `interrumpe`.
-
-Entrada y salida:
-
-- `<<` lee texto.
-- `>>` imprime una o varias expresiones.
-
-Las estructuras y funciones externas deben provenir de archivos `.y` o `.z`.
-
-## 8. Palabras reservadas y símbolos
-
-### 8.1 Y?
+### 6.1 Y?
 
 | Categoría | Elementos |
 | --- | --- |
+| Secciones | `%estructuras`, `%funciones` |
 | Tipos | `entero`, `flotante`, `caracter`, `cadena`, `bool` |
 | Valores | `verdadero`, `falso` |
 | Declaración | `estructura`, `definir`, `retornar` |
 | Control | `si`, `entonces`, `sino`, `contrario`, `elegir`, `caso`, `siempre`, `romper`, `continuar`, `para`, `mientras`, `hacer` |
-| Especiales | `imprimir`, `leer` |
-| Secciones | `%estructuras`, `%funciones` |
-| Símbolos | `+ - * / == != < > && \|\| ! ++ -- = [ ] { } : , ( )` |
+| Entrada y salida | `imprimir`, `leer` |
+| Operadores | `+ - * / %` `== != < > <= >=` `&& \|\| !` `= ++ -- ->` |
+| Símbolos | `( ) { } [ ] [] {} : ; . ,` |
 
-### 8.2 Zetariano
+`[]` antes de un parámetro indica arreglo y `{}` indica estructura; ambos se pasan por referencia.
+
+### 6.2 Zetariano
 
 | Categoría | Elementos |
 | --- | --- |
 | Tipos | `int`, `double`, `char`, `boolean`, `String`, `void` |
-| POO | `class`, `extends`, `new`, `this`, `null`, `@Override` |
+| Valores | `true`, `false`, `null` |
+| Organización | `package`, `import`, `class`, `extends`, `new`, `this`, `super`, `@Override` |
 | Acceso | `public`, `private`, `protected` |
 | Control | `if`, `else`, `switch`, `case`, `default`, `break`, `continue`, `return`, `for`, `while`, `do` |
-| Valores | `true`, `false` |
-| Especiales | `print`, `println`, `readln` |
-| Símbolos | `+ - * / % == != < > <= >= && \|\| ! = ++ -- { } [ ] ( ) ; , . ? :` |
+| Entrada y salida | `print`, `println`, `readln` |
+| Operadores | `+ - * / %` `== != < > <= >=` `&& \|\| !` `= += -= *= ++ --` `?:` |
+| Símbolos | `( ) { } [ ] : ; . ,` |
 
-### 8.3 Pig Latin
+### 6.3 Pig Latin
 
 | Categoría | Elementos |
 | --- | --- |
-| Tipos | `numerus`, `decimalis`, `littera`, `textum`, `verum`, `falsus` |
-| Declaración | `esto`, `series`, `novus` |
-| Control | `si`, `aliter`, `finis`, `dum`, `facere`, `per`, `perge`, `interrumpe` |
-| Valores | `null` |
-| Secciones | `##`, `IMPORTACIONES>`, `VARIABILES>`, `MAIOR>` |
-| Símbolos | `<< >> = + - * / == != < > <= >= && \|\| ! { } [ ] ( ) ; , : .` |
+| Secciones | `VARIABILES>`, `MAIOR>`, `FINIS` |
+| Tipos | `numerus`, `decimalis`, `littera`, `textum`, `bool` |
+| Valores | `verum`, `falsus`, `null` |
+| Declaración | `import`, `esto`, `series`, `novus` |
+| Control | `si`, `aliter`, `dum`, `facere`, `per`, `perge`, `interrumpe`, `non` |
+| Entrada y salida | `<<` (leer), `>>` (imprimir) |
+| Operadores | `+ - * / %` `== != < > <= >=` `&& \|\| ! non` `= += -= *= ++ --` `?:` |
+| Símbolos | `( ) { } [ ] : ; . ,` |
 
-## 9. Tabla de compatibilidad de tipos
+## 7. Sistema de tipos
 
-### 9.1 Equivalencia entre lenguajes
+### 7.1 Equivalencia entre lenguajes
 
-| Concepto | Y? | Zetariano | Pig Latin | C |
-| --- | --- | --- | --- | --- |
-| Entero | `entero` | `int` | `numerus` | `int` |
-| Decimal | `flotante` | `double` | `decimalis` | `double` |
-| Carácter | `caracter` | `char` | `littera` | `char` |
-| Cadena | `cadena` | `String` | `textum` | `char*` |
-| Booleano | `bool` | `boolean` | `verum` / `falsus` | `int` |
-| Arreglo | `tipo nombre[n]` | `tipo[] nombre` | `series nombre[n] : tipo` | `tipo nombre[n]` |
-| Objeto | No aplica | `Clase objeto` | `esto obj : Clase` | `struct Clase*` |
-
-### 9.2 Reglas de promoción
-
-| Operación | Y? | Zetariano | Pig Latin |
+| Concepto | Y? | Zetariano | Pig Latin |
 | --- | --- | --- | --- |
-| Entero + Entero | Entero | Entero | Entero |
-| Entero + Decimal | Decimal | Decimal | Decimal |
-| Entero / Entero | Entero | Entero | Entero |
-| Decimal + Decimal | Decimal | Decimal | Decimal |
-| Carácter + Entero | Entero | Entero | Entero |
-| Cadena + Cadena | Cadena | Cadena | Cadena |
-| Cadena + Entero/Decimal/Booleano | Cadena | Cadena | Cadena |
-| Booleano + Booleano (lógico) | Booleano | Booleano | Booleano |
-| Relacionales numéricos | Booleano | Booleano | Booleano |
-| Igualdad entre cadenas | Booleano | Booleano | Booleano |
+| Entero | `entero` | `int` | `numerus` |
+| Decimal | `flotante` | `double` | `decimalis` |
+| Carácter | `caracter` | `char` | `littera` |
+| Texto | `cadena` | `String` | `textum` |
+| Booleano | `bool` | `boolean` | `bool` |
+| Arreglo | `entero a[3]` | `int[] a` | `series a[3] : numerus` |
+| Objeto o estructura | `Persona p` | `Persona p` | `esto p : Persona` |
 
-### 9.3 Reglas de asignación
+Internamente y en el C generado todos los valores son `double`: los booleanos valen 0 o 1, los caracteres su código y los textos, arreglos y objetos una posición del heap.
 
-- Se permite asignar un tipo de menor o igual precisión al destino.
-- No se permite asignar decimal a entero sin conversión explícita.
-- No se permite asignar cadena a tipos numéricos.
-- Los booleanos solo participan en operaciones lógicas y relacionales.
-- La concatenación de cadenas convierte el operando no cadena a su representación textual.
+### 7.2 Operadores aritméticos
 
-## 10. Representación intermedia
+Las reglas son las mismas en los tres lenguajes. "Error" significa error semántico.
 
-### 10.1 Estructura de una cuarteta
+Resultado de `a + b`:
 
-| Campo | Descripción |
-| --- | --- |
-| `operador` | Operación a ejecutar |
-| `arg1` | Primer operando |
-| `arg2` | Segundo operando |
-| `resultado` | Temporal, variable o etiqueta destino |
+| a \ b | entero | decimal | carácter | texto | booleano |
+| --- | --- | --- | --- | --- | --- |
+| **entero** | entero | decimal | Error | texto | Error |
+| **decimal** | decimal | decimal | Error | texto | Error |
+| **carácter** | Error | Error | Error | texto | Error |
+| **texto** | texto | texto | texto | texto | texto |
+| **booleano** | Error | Error | Error | texto | Error |
 
-Ejemplo:
+Resultado de `a - b`, `a * b`, `a / b` y `a % b`:
 
-```text
-(+, a, b, t0)
-(=, t0, -, x)
-(if_false, x, -, L1)
-(goto, -, -, L0)
-(label, -, -, L1)
-(print, x, -, -)
-```
+| a \ b | entero | decimal | cualquier otro |
+| --- | --- | --- | --- |
+| **entero** | entero | decimal | Error |
+| **decimal** | decimal | decimal | Error |
+| **cualquier otro** | Error | Error | Error |
 
-### 10.2 Operaciones previstas
+- La división entre enteros trunca (`1 / 2` es `0`).
+- `%` trabaja con la parte entera de sus operandos.
+
+Conversión a texto al concatenar:
+
+| Valor | Texto que se agrega | Ejemplo |
+| --- | --- | --- |
+| entero | sus dígitos | `"n=" + 5` → `n=5` |
+| decimal | con 6 decimales | `"n=" + 2.5` → `n=2.500000` |
+| booleano | `true` o `false` | `"ok=" + verum` → `ok=true` |
+| carácter | el carácter | `"x=" + 'a'` → `x=a` |
+
+### 7.3 Comparación y lógica
+
+| Operador | Operandos permitidos | Resultado |
+| --- | --- | --- |
+| `<` `>` `<=` `>=` | entero o decimal | booleano |
+| `==` `!=` | mismo tipo; entero con decimal; texto u objeto con `null` | booleano |
+| `&&` `\|\|` | booleano con booleano (cortocircuito) | booleano |
+| `!` `non` | booleano | booleano |
+| `-` (unario) | entero o decimal | el mismo tipo |
+
+Los textos se comparan por contenido, no por referencia.
+
+### 7.4 Asignación
+
+| Destino \ valor | entero | decimal | carácter | texto | booleano | `null` |
+| --- | --- | --- | --- | --- | --- | --- |
+| **entero** | Sí | Sí (1) | No | No | No | No |
+| **decimal** | Sí | Sí | No | No | No | No |
+| **carácter** | No | No | Sí | No | No | No |
+| **texto** | No | No | No | Sí | No | Sí |
+| **booleano** | No | No | No | No | Sí | No |
+| **arreglo** | No | No | No | No | No | Sí |
+| **objeto o estructura** | No | No | No | No | No | Sí |
+
+- Los arreglos deben coincidir en tipo y número de dimensiones.
+- A una variable de una clase se le puede asignar un objeto de una subclase.
+- (1) Ver limitaciones conocidas.
+
+## 8. Código intermedio
+
+Cada cuarteta es `(operador, operando1, operando2, resultado)`. Los operandos son literales, variables, temporales o etiquetas. Los temporales y variables locales son posiciones de la pila (`stack[(int)P + n]`) y las etiquetas se nombran `L1`, `L2`, …
 
 | Grupo | Operadores |
 | --- | --- |
-| Aritméticas | `+`, `-`, `*`, `/`, `%` |
-| Relacionales | `==`, `!=`, `<`, `>`, `<=`, `>=` |
-| Lógicas | `&&`, `\|\|`, `!` |
+| Aritméticos | `+` `-` `*` `/` `mod` `uminus` `a_int` |
+| Relacionales y lógicos | `==` `!=` `<` `<=` `>` `>=` `!` |
 | Asignación | `=` |
-| Saltos | `goto`, `if_false`, `if_true`, `label` |
-| Funciones | `param`, `call`, `return` |
-| Arreglos | `array_get`, `array_set` |
-| Estructuras | `field_get`, `field_set` |
-| Objetos | `new`, `method_call`, `this` |
-| Memoria | `alloc`, `free` |
-| Entrada y salida | `print`, `read` |
+| Saltos | `label` `goto` `if_true` `if_false` `if==` `if!=` `if<` `if>=` `ret_if` |
+| Funciones | `param` `call` `ret` |
+| Arreglos y objetos | `=[]` `[]=` `campo` |
+| Memoria | `=s` `s=` `=h` `h=` |
+| Salida | `print_d` `print_f` `print_c` `print_bool` `print_str` |
+| Entrada | `read_int` `read_float` `read_char` `read_str` `read_raw` |
+| Texto | `concat` `streq` `strne` `to_str` `float_to_str` `bool_to_str` `char_to_str` |
 
-## 11. C3D, stack y heap
+Las cuartetas de texto, `print_str`, `print_bool` y `read_str` desaparecen al pasar por `NormalizadorCadenas`.
 
-- Los tipos primitivos y variables locales se almacenan en el stack.
-- Los objetos y arreglos se almacenan en el heap.
-- Los arreglos 1D son celdas contiguas; los N-D también, precedidos por `[dimensiones][strides]` (la variable apunta al primer dato).
-- Las variables de tipo objeto o arreglo guardan una referencia en el stack.
-- Las llamadas a función usan un marco de pila con parámetros, variables locales y dirección de retorno.
-- La convención de llamadas se define en el backend RISC-V y se refleja en el código C.
+## 9. Memoria en ejecución
 
-## 12. Backend C
+| Elemento | Función |
+| --- | --- |
+| `stack` | Variables locales, temporales y parámetros |
+| `heap` | Textos (terminados en 0), arreglos, estructuras y objetos |
+| `P` | Inicio del marco de la función actual |
+| `H` | Primera posición libre del heap |
+| `R` | Identificador del punto de retorno de la llamada actual |
+| `A0` | Valor que devuelve una función |
 
-El generador recibe la lista de cuartetas y produce un archivo `.c` compilable.
+- **Llamadas:** todas las funciones usan marcos del mismo tamaño. Al llamar se copian los argumentos al marco nuevo, se guardan `P` y el destino del resultado, se avanza `P` y se salta con `goto`. Al retornar, `ret_if` compara `R` para volver al lugar correcto.
+- **Objetos:** la primera celda guarda el identificador de la clase; luego van los atributos, primero los del padre. El identificador permite el polimorfismo.
+- **Arreglos:** son celdas contiguas. Los de varias dimensiones se aplanan y guardan `[dimensiones][strides]` antes del primer dato.
 
-Responsabilidades:
+## 10. Backend de C
 
-- Declarar variables y temporales.
-- Traducir operaciones aritméticas y lógicas.
-- Traducir etiquetas y saltos.
-- Implementar impresión y lectura.
-- Representar estructuras, arreglos y objetos.
-- Gestionar memoria del heap con `malloc` y `free`.
+`GeneradorC` produce un único `main` con `stack` y `heap` de un millón de `double`, una instrucción por cuarteta y saltos con `goto`. `ServicioC` lo compila con `gcc -std=c11 -O0 ... -lm`.
 
-## 13. Backend RISC-V
+## 11. Backend RISC-V
 
-El generador traduce las cuartetas a ensamblador RISC-V de 64 bits.
+`GeneradorRiscV` produce ensamblador para el subconjunto RISC-V que ejecuta RARS:
 
-Responsabilidades:
+- Reserva `stack` y `heap` con la llamada al sistema 9 (`sbrk`).
+- Usa registros fijos para `stack`, `heap`, `P`, `H`, `R` (`s0`–`s4`) y `A0` (`fs0`).
+- Delega cada cuarteta en una clase: `TraduccionControlRiscV`, `TraduccionMemoriaRiscV`, `TraduccionESRiscV` o `TraduccionAritmeticaRiscV`.
+- Agrega rutinas propias de entrada y salida (`RuntimeEntradaRiscV`, `RuntimeSalidaRiscV`).
 
-- Asignar registros y usar el stack para variables.
-- Implementar la convención de llamadas.
-- Traducir saltos y comparaciones.
-- Gestionar acceso a memoria y heap.
-- Emitir llamadas al sistema para entrada y salida.
+`EjecutorRars` ejecuta el `.s` en un proceso aparte (`rars.Launch`) para que la consola del IDE pueda enviarle datos.
 
-## 14. IDE Swing
+## 12. Análisis semántico
 
-Componentes principales:
+Comprueba, entre otras reglas:
 
-- Ventana principal con menú, barra de herramientas y paneles.
-- Editor con pestañas por archivo.
-- Árbol de carpetas y archivos del workspace.
-- Consola de errores y salida.
-- Panel de cuartetas y código generado.
+- Variables, funciones, clases y tipos declarados y no repetidos.
+- Compatibilidad de tipos en operaciones, asignaciones, argumentos y retornos.
+- Sobrecarga de métodos y constructores por cantidad y tipo de parámetros.
+- Herencia sin ciclos, `@Override` obligatorio al sobrescribir y `super(...)` como primera sentencia.
+- Visibilidad `public`, `private` y `protected`.
+- `break` y `continue` dentro de un ciclo o `switch`.
 
-Apariencia: FlatLaf con tema claro por defecto.
+`AnalizadorFlujo` detecta código inalcanzable y lo reporta como advertencia, que no detiene la compilación.
 
-## 15. Resaltado de sintaxis
+## 13. IDE
 
-El resaltado se implementa con `JTextPane` y `StyledDocument`. Se definen estilos por categoría:
+- `MainFrame` une el explorador, las pestañas del editor, los paneles inferiores y la barra de estado.
+- `OutputPanel` contiene Problemas, Consola, Símbolos, Tipos, Cuádruplas, Código C y RISC-V.
+- `LogPanel` es la consola: ejecuta el programa como proceso hijo, muestra su salida y le envía lo que se escribe.
+- `WorkspaceManager` abre, guarda, crea, renombra, elimina y descarga archivos y carpetas (las carpetas como `.zip`).
 
-- Palabras reservadas.
-- Tipos.
-- Literales numéricos y de cadena.
-- Comentarios.
-- Operadores y símbolos.
+## 14. Pruebas
 
-El análisis se ejecuta en tiempo real sobre el texto del editor, sin librerías externas de coloreado.
+Las pruebas están en `C3dResistanceApplicationTests` y cubren, entre otros casos, arreglos, campos de objetos, herencia, polimorfismo y la ejecución con entrada en C y RARS.
 
-## 16. Gestión del árbol de trabajo
+## 15. Limitaciones conocidas
 
-`WorkspaceManager` centraliza las operaciones:
-
-- Abrir carpeta raíz.
-- Abrir y guardar archivos.
-- Crear archivos y carpetas.
-- Descargar archivos y carpetas.
-- Refrescar el árbol tras cambios.
-
-## 17. Manejo de errores
-
-Se definen tres categorías:
-
-| Categoría | Origen | Datos |
-| --- | --- | --- |
-| Léxico | Caracteres no reconocidos | Línea, columna, lexema |
-| Sintáctico | Tokens inesperados | Línea, columna, token |
-| Semántico | Reglas de tipos y ámbitos | Línea, columna, descripción |
-
-Los errores se acumulan y se muestran en la consola del IDE sin detener el proceso completo cuando sea posible.
-
-## 18. Pruebas
-
-Estrategia:
-
-- Pruebas unitarias de lexer y parser por lenguaje.
-- Pruebas de análisis semántico con casos válidos e inválidos.
-- Pruebas de generación de cuartetas.
-- Pruebas de generación de C y RISC-V con archivos de referencia.
-- Pruebas de integración del flujo completo.
-
-Ejecución:
-
-```bash
-./mvnw test
-```
-
-## 19. Construcción
-
-```bash
-./mvnw clean generate-sources
-./mvnw test
-./mvnw compile
-./mvnw package
-./mvnw exec:java
-```
-
-Artefacto: `target/c3d_resistance-0.0.1-SNAPSHOT.jar`.
-
-## 20. Convenciones de desarrollo
-
-- Código fuente en UTF-8.
-- Paquete base `cunoc.compi2.c3d_resistance`.
-- Una gramática por lenguaje.
-- Nombres de clases en PascalCase, métodos y variables en camelCase.
-- Sin comentarios en el código salvo solicitud expresa.
-- Sin commits automáticos.
+- Al asignar un decimal a un entero se imprime la parte entera, pero el valor conserva sus decimales: con `numerus x 3.7;`, `x * 2` muestra `7` y `x == 3` es falso.
+- Un miembro sin modificador de acceso se trata como `public`.
+- Los números se guardan como `double` y el código C usa tamaños fijos de `stack` y `heap`.

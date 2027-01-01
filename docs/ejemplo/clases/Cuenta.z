@@ -1,0 +1,15 @@
+public class Cuenta {
+    private int saldo;
+
+    public Cuenta(int inicial) {
+        saldo = inicial;
+    }
+
+    public void depositar(int monto) {
+        saldo += monto;
+    }
+
+    public int consultar() {
+        return saldo;
+    }
+}
